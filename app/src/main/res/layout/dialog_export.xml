@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="22dp"
+    android:paddingTop="20dp"
+    android:paddingEnd="22dp"
+    android:paddingBottom="8dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Export notification data"
+        android:textAppearance="@style/TextAppearance.Hushline.Section" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="Every logged notification with its type, neural scores, alert profile, rule, decision, removal confirmation, and timing verdict. Nothing is uploaded by Hushline."
+        android:textAppearance="@style/TextAppearance.Hushline.Secondary" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:text="FORMAT"
+        android:textAppearance="@style/TextAppearance.Hushline.Label" />
+
+    <RadioGroup
+        android:id="@+id/rg_format"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <RadioButton
+            android:id="@+id/rb_format_jsonl"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:text="JSON Lines (.jsonl)" />
+
+        <RadioButton
+            android:id="@+id/rb_format_json"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="JSON (.json)" />
+
+        <RadioButton
+            android:id="@+id/rb_format_csv"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="CSV (.csv)" />
+    </RadioGroup>
+
+    <TextView
+        android:id="@+id/tv_format_hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="One complete JSON object per line. Best for streaming into notebooks, spreadsheets, or monitoring pipelines."
+        android:textAppearance="@style/TextAppearance.Hushline.Secondary" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:text="TIME RANGE"
+        android:textAppearance="@style/TextAppearance.Hushline.Label" />
+
+    <RadioGroup
+        android:id="@+id/rg_range"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <RadioButton
+            android:id="@+id/rb_range_24h"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Last 24 hours" />
+
+        <RadioButton
+            android:id="@+id/rb_range_7d"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:text="Last 7 days" />
+
+        <RadioButton
+            android:id="@+id/rb_range_30d"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Last 30 days" />
+
+        <RadioButton
+            android:id="@+id/rb_range_all"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Everything" />
+    </RadioGroup>
+
+    <TextView
+        android:id="@+id/tv_export_count"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="Counting events…"
+        android:textAppearance="@style/TextAppearance.Hushline.Secondary"
+        android:textStyle="bold" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:gravity="end|center_vertical"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_export_share"
+            style="@style/Widget.Hushline.Button.Text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="4dp"
+            android:text="Share" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_export_save"
+            style="@style/Widget.Hushline.Button.Tonal"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Save file" />
+    </LinearLayout>
+</LinearLayout>

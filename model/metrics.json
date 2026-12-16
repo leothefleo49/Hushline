@@ -1,0 +1,106 @@
+{
+  "datasetSize": 487,
+  "parameters": 2933,
+  "quantizedWeightBytes": 2912,
+  "validation": {
+    "urgent": {
+      "accuracy": 0.908,
+      "precision": 0.875,
+      "recall": 0.7,
+      "f1": 0.7778,
+      "positives": 20
+    },
+    "important": {
+      "accuracy": 0.7931,
+      "precision": 0.9091,
+      "recall": 0.7407,
+      "f1": 0.8163,
+      "positives": 54
+    },
+    "promo": {
+      "accuracy": 0.977,
+      "precision": 1.0,
+      "recall": 0.875,
+      "f1": 0.9333,
+      "positives": 16
+    },
+    "human": {
+      "accuracy": 0.9885,
+      "precision": 1.0,
+      "recall": 0.9762,
+      "f1": 0.988,
+      "positives": 42
+    },
+    "transactional": {
+      "accuracy": 0.931,
+      "precision": 0.8889,
+      "recall": 0.8,
+      "f1": 0.8421,
+      "positives": 20
+    },
+    "mean_bce": 0.2878,
+    "subset_accuracy": 0.6667
+  },
+  "quantizedValidation": {
+    "urgent": {
+      "accuracy": 0.908,
+      "f1": 0.7778
+    },
+    "important": {
+      "accuracy": 0.7931,
+      "f1": 0.8163
+    },
+    "promo": {
+      "accuracy": 0.977,
+      "f1": 0.9333
+    },
+    "human": {
+      "accuracy": 0.9885,
+      "f1": 0.988
+    },
+    "transactional": {
+      "accuracy": 0.931,
+      "f1": 0.8421
+    },
+    "subset_accuracy": 0.6667
+  },
+  "finalFit": {
+    "urgent": {
+      "accuracy": 0.9692,
+      "precision": 0.9913,
+      "recall": 0.8906,
+      "f1": 0.9383,
+      "positives": 128
+    },
+    "important": {
+      "accuracy": 0.9076,
+      "precision": 0.9716,
+      "recall": 0.881,
+      "f1": 0.9241,
+      "positives": 311
+    },
+    "promo": {
+      "accuracy": 0.9959,
+      "precision": 1.0,
+      "recall": 0.975,
+      "f1": 0.9873,
+      "positives": 80
+    },
+    "human": {
+      "accuracy": 0.9918,
+      "precision": 0.9876,
+      "recall": 0.9958,
+      "f1": 0.9917,
+      "positives": 240
+    },
+    "transactional": {
+      "accuracy": 0.9959,
+      "precision": 1.0,
+      "recall": 0.9817,
+      "f1": 0.9907,
+      "positives": 109
+    },
+    "mean_bce": 0.2347,
+    "subset_accuracy": 0.8645
+  }
+}

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand_primary">#5EEAD4</color>
+    <color name="brand_on_primary">#003731</color>
+    <color name="brand_primary_container">#0E4F48</color>
+    <color name="brand_on_primary_container">#B8F5EB</color>
+    <color name="brand_secondary">#FBBF24</color>
+    <color name="brand_on_secondary">#3B2600</color>
+    <color name="brand_secondary_container">#4A3310</color>
+    <color name="brand_on_secondary_container">#FDE8C8</color>
+    <color name="brand_tertiary">#93C5FD</color>
+    <color name="brand_tertiary_container">#1B3255</color>
+    <color name="brand_on_tertiary_container">#DBEAFE</color>
+    <color name="brand_surface_container">#16221F</color>
+
+    <color name="surface_bg">#0A1211</color>
+    <color name="surface_card">#121D1B</color>
+    <color name="surface_variant">#1B2B28</color>
+    <color name="outline">#2B3D39</color>
+    <color name="text_primary">#E5F0ED</color>
+    <color name="text_secondary">#9DB2AD</color>
+
+    <color name="status_ok">#4ADE80</color>
+    <color name="status_ok_bg">#103322</color>
+    <color name="status_warn">#FBBF24</color>
+    <color name="status_warn_bg">#3A2A0A</color>
+    <color name="status_bad">#F87171</color>
+    <color name="status_bad_bg">#3B1717</color>
+    <color name="status_info">#93C5FD</color>
+    <color name="status_info_bg">#172A4A</color>
+    <color name="status_neutral">#CBD5E1</color>
+    <color name="status_neutral_bg">#26303C</color>
+    <color name="status_violet">#C4B5FD</color>
+    <color name="status_violet_bg">#2B2350</color>
+    <color name="chip_on">#5EEAD4</color>
+
+    <color name="hero_start">#0B5B54</color>
+    <color name="hero_end">#0B2F2C</color>
+</resources>

@@ -1,0 +1,119 @@
+package com.leothefleo49.hushline.core
+
+data class RuleTemplate(
+    val title: String,
+    val description: String,
+    val rule: Rule,
+)
+
+/**
+ * Ready-to-edit starting points. Templates always require at least one condition and are never enabled
+ * until the user reviews and saves them.
+ */
+object RuleTemplates {
+    val all: List<RuleTemplate> = listOf(
+        RuleTemplate(
+            title = "Dismiss promos & marketing",
+            description = "Uses the neural promo score (≥ 65%) so it catches marketing even when an app doesn't declare itself as a promo. Urgent messages still get through.",
+            rule = Rule(
+                name = "Dismiss promos & marketing",
+                conditions = ConditionSet(minPromo = 0.65f, maxPromo = null),
+                action = RuleAction(type = ActionType.DISMISS, urgentBreakthrough = true),
+            ),
+        ),
+        RuleTemplate(
+            title = "Group chat cooldown",
+            description = "Let the first message in each group alert, then suppress repeats for 15 minutes. Urgent mentions and emergencies break through.",
+            rule = Rule(
+                name = "Group chat cooldown",
+                conditions = ConditionSet(groupChat = Tri.YES),
+                action = RuleAction(type = ActionType.COOLDOWN, minutes = 15, mirror = false, urgentBreakthrough = true),
+            ),
+        ),
+        RuleTemplate(
+            title = "Silence group chatter, keep urgency",
+            description = "Group chats become silent cards in the shade. Anything urgent (mentions, emergencies, calls) still alerts.",
+            rule = Rule(
+                name = "Quiet group chats unless urgent",
+                conditions = ConditionSet(groupChat = Tri.YES),
+                action = RuleAction(type = ActionType.MUTE, urgentBreakthrough = true),
+            ),
+        ),
+        RuleTemplate(
+            title = "Overnight digest for social & news",
+            description = "Hold social, news, and promo notifications between 22:00 and 07:00, then deliver one digest in the morning.",
+            rule = Rule(
+                name = "Overnight digest",
+                conditions = ConditionSet(
+                    types = setOf(NotificationType.SOCIAL, NotificationType.NEWS, NotificationType.PROMO),
+                    time = TimeCondition(startMinute = 22 * 60, endMinute = 7 * 60, daysMask = 0x7F),
+                ),
+                action = RuleAction(type = ActionType.DIGEST, minutes = 0, urgentBreakthrough = true),
+            ),
+        ),
+        RuleTemplate(
+            title = "Work-hours digest",
+            description = "Weekdays 09:00–17:00: batch social, news, and promo alerts into one digest released when the work window ends.",
+            rule = Rule(
+                name = "Work-hours digest",
+                conditions = ConditionSet(
+                    types = setOf(NotificationType.SOCIAL, NotificationType.NEWS, NotificationType.PROMO),
+                    time = TimeCondition(startMinute = 9 * 60, endMinute = 17 * 60, daysMask = 0x1F),
+                ),
+                action = RuleAction(type = ActionType.DIGEST, minutes = 0, urgentBreakthrough = true),
+            ),
+        ),
+        RuleTemplate(
+            title = "OTP quick cards",
+            description = "Pull verification codes into a silent Hushline card with one-tap copy. The original stays untouched. Android 15+ may hide OTP text from all third-party listeners; Hushline labels those \"Hidden by Android\" instead of guessing.",
+            rule = Rule(
+                name = "OTP quick cards",
+                conditions = ConditionSet(types = setOf(NotificationType.OTP)),
+                action = RuleAction(type = ActionType.EXTRACT_OTP),
+            ),
+        ),
+        RuleTemplate(
+            title = "Remind me for urgent words",
+            description = "When a notification contains urgent, emergency, or ASAP, play a high-priority alert and repeat every 5 minutes until you open or dismiss it.",
+            rule = Rule(
+                name = "Remind me for urgent words",
+                conditions = ConditionSet(includeKeywords = listOf("urgent", "emergency", "asap"), keywordMode = KeywordMode.ANY),
+                action = RuleAction(type = ActionType.REMIND, minutes = 5, alertSound = "alarm"),
+            ),
+        ),
+        RuleTemplate(
+            title = "Snooze emails for an hour",
+            description = "Hold incoming email notifications for 60 minutes using Android's native snooze, then let them return naturally.",
+            rule = Rule(
+                name = "Snooze emails for an hour",
+                conditions = ConditionSet(types = setOf(NotificationType.EMAIL)),
+                action = RuleAction(type = ActionType.SNOOZE, minutes = 60),
+            ),
+        ),
+        RuleTemplate(
+            title = "Overnight digest while charging",
+            description = "Between 23:00 and 06:00, batch messages, email, social, news, and promos while the phone is charging. Urgent items never wait.",
+            rule = Rule(
+                name = "Overnight digest while charging",
+                conditions = ConditionSet(
+                    types = setOf(
+                        NotificationType.MESSAGE, NotificationType.GROUP_CHAT, NotificationType.EMAIL,
+                        NotificationType.SOCIAL, NotificationType.NEWS, NotificationType.PROMO
+                    ),
+                    time = TimeCondition(startMinute = 23 * 60, endMinute = 6 * 60, daysMask = 0x7F),
+                    device = DeviceCondition(charging = Tri.YES),
+                ),
+                action = RuleAction(type = ActionType.DIGEST, minutes = 0, urgentBreakthrough = true),
+            ),
+        ),
+        RuleTemplate(
+            title = "Redact sensitive notifications on lock screen substitute",
+            description = "For banking and security channels, hide the content in a tap-to-open Hushline card. Keywords are checked anywhere in the notification.",
+            rule = Rule(
+                name = "Redact banking & security text",
+                conditions = ConditionSet(includeKeywords = listOf("balance", "OTP", "verification code", "transaction", "password", "account"), keywordMode = KeywordMode.ANY),
+                action = RuleAction(type = ActionType.REDACT, redactTitle = false),
+            ),
+        ),
+    )
+}
