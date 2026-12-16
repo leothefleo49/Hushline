@@ -256,7 +256,9 @@ Requirements: JDK 17, Android SDK Platform 35 and Build-Tools 35.0.0. Gradle wra
 ./gradlew :app:assembleRelease
 ```
 
-Release signing uses environment variables `HUSH_SIGNING_STORE`, `HUSH_SIGNING_STORE_PASSWORD`, `HUSH_SIGNING_KEY_ALIAS`, `HUSH_SIGNING_KEY_PASSWORD` (never commit a keystore). The generated GitHub Actions workflow builds tests + debug artifacts on pushes and publishes a signed release APK on version tags using repository secrets.
+Release signing uses environment variables `HUSH_SIGNING_STORE`, `HUSH_SIGNING_STORE_PASSWORD`, `HUSH_SIGNING_KEY_ALIAS`, `HUSH_SIGNING_KEY_PASSWORD` (never commit a keystore). The included GitHub Actions workflow builds tests + debug artifacts on pushes and publishes a signed release APK on version tags using repository secrets.
+
+> **CI status note:** GitHub Actions runs for this repository were blocked at publish time by a GitHub account billing lock ("job was not started because your account is locked due to a billing issue"). The v1.0.0 APK on the Releases page was therefore built and signed locally from the same commit and signing key. The workflow file is ready and will run once Actions billing/availability is restored.
 
 ### Trying it on an emulator with the test fixture
 
