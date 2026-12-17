@@ -42,6 +42,7 @@ object LogChips {
         "snoozed" to "Snoozed",
         "digest" to "Compressed",
         "alerts" to "Alerts",
+        "replied" to "Replied",
         "cooldown" to "Cooldown",
         "risk" to "Leaks / failed",
     )
@@ -76,7 +77,8 @@ class HushDatabase(context: Context) : SQLiteOpenHelper(context.applicationConte
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL,
                 trigger_count INTEGER NOT NULL DEFAULT 0,
-                last_triggered_at INTEGER NOT NULL DEFAULT 0
+                last_triggered_at INTEGER NOT NULL DEFAULT 0,
+                priority INTEGER NOT NULL DEFAULT 0
             )"""
         )
         db.execSQL(
@@ -180,7 +182,10 @@ class HushDatabase(context: Context) : SQLiteOpenHelper(context.applicationConte
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Version 1 is the first public schema.
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE rules ADD COLUMN priority INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("UPDATE rules SET priority = id")
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -189,7 +194,7 @@ class HushDatabase(context: Context) : SQLiteOpenHelper(context.applicationConte
 
     fun getRules(): List<Rule> {
         val out = mutableListOf<Rule>()
-        readableDatabase.query("rules", null, null, null, null, null, "id ASC").use { c ->
+        readableDatabase.query("rules", null, null, null, null, null, "priority ASC, id ASC").use { c ->
             while (c.moveToNext()) out += ruleFromCursor(c)
         }
         return out
@@ -212,6 +217,7 @@ class HushDatabase(context: Context) : SQLiteOpenHelper(context.applicationConte
             put("updated_at", now)
             put("trigger_count", rule.triggerCount)
             put("last_triggered_at", rule.lastTriggeredAt)
+            put("priority", rule.priority)
         }
         return writableDatabase.insert("rules", null, cv)
     }
@@ -223,8 +229,13 @@ class HushDatabase(context: Context) : SQLiteOpenHelper(context.applicationConte
             put("conditions_json", rule.conditions.toJson().toString())
             put("action_json", rule.action.toJson().toString())
             put("updated_at", System.currentTimeMillis())
+            put("priority", rule.priority)
         }
         writableDatabase.update("rules", cv, "id = ?", arrayOf(rule.id.toString()))
+    }
+
+    fun updateRulePriority(id: Long, priority: Int) {
+        writableDatabase.update("rules", ContentValues().apply { put("priority", priority) }, "id = ?", arrayOf(id.toString()))
     }
 
     fun deleteRule(id: Long) {
@@ -251,6 +262,7 @@ class HushDatabase(context: Context) : SQLiteOpenHelper(context.applicationConte
             updatedAt = c.lng("updated_at"),
             triggerCount = c.lng("trigger_count"),
             lastTriggeredAt = c.lng("last_triggered_at"),
+            priority = c.int("priority"),
         )
     }
 
@@ -310,6 +322,7 @@ class HushDatabase(context: Context) : SQLiteOpenHelper(context.applicationConte
             "snoozed" -> { clauses += "decision = ?"; args += Decisions.SNOOZED }
             "digest" -> { clauses += "decision = ?"; args += Decisions.COMPRESSED }
             "alerts" -> clauses += "decision IN ('${Decisions.ALERTED}','${Decisions.REMINDING}')"
+            "replied" -> { clauses += "decision = ?"; args += Decisions.REPLIED }
             "cooldown" -> clauses += "decision IN ('${Decisions.COOLDOWN_STARTED}','${Decisions.COOLDOWN_HELD}')"
             "risk" -> clauses += "(timing_verdict IN ('AT_RISK','LIKELY_LEAKED','NOT_CONFIRMED') OR outcome = 'FAILED')"
             "suppressed" -> clauses += "decision IN $suppress"
@@ -816,7 +829,7 @@ class HushDatabase(context: Context) : SQLiteOpenHelper(context.applicationConte
 
     companion object {
         const val DB_NAME = "hushline.db"
-        const val DB_VERSION = 1
+        const val DB_VERSION = 2
     }
 }
 

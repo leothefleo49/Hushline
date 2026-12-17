@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.fragment.app.Fragment
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.leothefleo49.hushline.ChangeBus
 import com.leothefleo49.hushline.HushApp
@@ -40,6 +41,7 @@ class HomeFragment : Fragment(R.layout.fragment_home), Refreshable {
         view.findViewById<View>(R.id.btn_new_rule).setOnClickListener {
             startActivity(RuleEditorActivity.newRuleIntent(ctx))
         }
+        view.findViewById<View>(R.id.btn_pause).setOnClickListener { onPauseButton() }
 
         val sw = view.findViewById<MaterialSwitch>(R.id.switch_autopilot)
         sw.isChecked = app.prefs.autopilotEnabled
@@ -64,6 +66,63 @@ class HomeFragment : Fragment(R.layout.fragment_home), Refreshable {
                 }
             }
         }
+    }
+
+    private fun onPauseButton() {
+        val ctx = context ?: return
+        val app = HushApp.get(ctx)
+        val now = System.currentTimeMillis()
+        if (app.prefs.pauseUntil > now) {
+            app.prefs.pauseUntil = 0L
+            Toast.makeText(ctx, "Hushline resumed — rules are active again", Toast.LENGTH_SHORT).show()
+            app.io.execute {
+                runCatching { com.leothefleo49.hushline.service.DigestManager.flushDue(app) }
+                runCatching { com.leothefleo49.hushline.service.ReminderManager.fireDue(app) }
+                ChangeBus.notifyChanged()
+            }
+            refresh()
+            return
+        }
+        val labels = arrayOf("15 minutes", "1 hour", "4 hours", "Until tomorrow at 8:00 AM")
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle("Pause Hushline")
+            .setItems(labels) { _, which ->
+                val cal = java.util.Calendar.getInstance()
+                val until = when (which) {
+                    0 -> now + 15 * 60_000L
+                    1 -> now + 60 * 60_000L
+                    2 -> now + 4 * 60 * 60_000L
+                    else -> {
+                        cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
+                        cal.set(java.util.Calendar.HOUR_OF_DAY, 8)
+                        cal.set(java.util.Calendar.MINUTE, 0)
+                        cal.set(java.util.Calendar.SECOND, 0)
+                        cal.set(java.util.Calendar.MILLISECOND, 0)
+                        cal.timeInMillis
+                    }
+                }
+                app.prefs.pauseUntil = until
+                app.io.execute {
+                    runCatching { com.leothefleo49.hushline.service.AlarmScheduler.scheduleNextDigest(app) }
+                    runCatching { com.leothefleo49.hushline.service.AlarmScheduler.scheduleNextReminder(app) }
+                }
+                Toast.makeText(ctx, "Paused until ${Format.clock(until)} — notifications pass through untouched", Toast.LENGTH_LONG).show()
+                refresh()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun updatePauseUi() {
+        val v = view ?: return
+        val app = HushApp.get(requireContext())
+        val now = System.currentTimeMillis()
+        val until = app.prefs.pauseUntil
+        val paused = until > now
+        if (until in 1..now) app.prefs.pauseUntil = 0L
+        val btn = v.findViewById<MaterialButton>(R.id.btn_pause)
+        btn.text = if (paused) "Resume Hushline · paused until ${Format.clock(until)}" else "Pause Hushline"
+        btn.icon = androidx.core.content.ContextCompat.getDrawable(requireContext(), if (paused) R.drawable.ic_bolt else R.drawable.ic_pause)
     }
 
     private fun updateAutopilotText() {
@@ -113,6 +172,11 @@ class HomeFragment : Fragment(R.layout.fragment_home), Refreshable {
                 heroSub.text = "Enable notification access to start quieting notifications"
             }
         }
+        val pausedUntil = app.prefs.pauseUntil
+        if (pausedUntil > System.currentTimeMillis()) {
+            heroSub.text = "PAUSED until ${Format.clock(pausedUntil)} — notifications pass through untouched"
+        }
+        updatePauseUi()
         updateAutopilotText()
         v.findViewById<MaterialSwitch>(R.id.switch_autopilot).isChecked = app.prefs.autopilotEnabled
 

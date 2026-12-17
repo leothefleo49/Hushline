@@ -90,12 +90,32 @@
                 android:text="Never triggered"
                 android:textAppearance="@style/TextAppearance.Hushline.Secondary" />
 
+            <ImageButton
+                android:id="@+id/btn_rule_up"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Move rule up"
+                android:src="@drawable/ic_arrow_up"
+                app:tint="?attr/colorOnSurfaceVariant" />
+
+            <ImageButton
+                android:id="@+id/btn_rule_down"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Move rule down"
+                android:src="@drawable/ic_arrow_down"
+                app:tint="?attr/colorOnSurfaceVariant" />
+
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_rule_duplicate"
                 style="@style/Widget.Hushline.Button.Text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:minHeight="36dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
                 android:text="Duplicate" />
 
             <com.google.android.material.button.MaterialButton

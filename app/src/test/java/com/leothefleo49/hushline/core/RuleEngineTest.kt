@@ -223,6 +223,10 @@ class RuleEngineTest {
         assertEquals("silent", remind.sound)
         val otp = eval(ActionType.EXTRACT_OTP) as PlannedAction.ExtractOtp
         assertEquals(1L, otp.ruleId)
+        val replyRule = rule(conditions = ConditionSet(packages = listOf("com.shop")), action = RuleAction(type = ActionType.AUTO_REPLY, replyText = "  On my way!  "))
+        val reply = RuleEngine.evaluate(s, a, listOf(replyRule), ctx, ctx.now, CooldownTracker()) as PlannedAction.Reply
+        assertEquals("On my way!", reply.text)
+        assertEquals("Test rule", reply.ruleName)
     }
 
     @Test
@@ -368,6 +372,48 @@ class RuleEngineTest {
         assertNotNull(RuleEngine.evaluateAutopilot(promoSnap(), a, enabled = true, threshold = 0.34f, screenOn = false))
         // On-screen effective threshold is 0.34 * 0.85 = 0.289, so 0.30 is delivered.
         assertNull(RuleEngine.evaluateAutopilot(promoSnap(), a, enabled = true, threshold = 0.34f, screenOn = true))
+    }
+
+    @Test
+    fun wifiAudioAndLocationConditions() {
+        val s = TestData.snapshot()
+        val a = TestData.analysis()
+        val ctx = TestData.context().copy(
+            wifiSsid = "HomeNet-5G",
+            audioDeviceName = "WH-1000XM5 | Car Audio",
+            latitude = 40.7128,
+            longitude = -74.0060,
+        )
+        assertTrue(RuleEngine.matchesConditions(ConditionSet(device = DeviceCondition(wifiSsid = "homenet-5g")), s, a, ctx))
+        assertFalse(RuleEngine.matchesConditions(ConditionSet(device = DeviceCondition(wifiSsid = "Office")), s, a, ctx))
+        assertTrue(RuleEngine.matchesConditions(ConditionSet(device = DeviceCondition(audioDeviceName = "1000xm5")), s, a, ctx))
+        assertTrue(RuleEngine.matchesConditions(ConditionSet(device = DeviceCondition(audioDeviceName = "car audio")), s, a, ctx))
+        assertFalse(RuleEngine.matchesConditions(ConditionSet(device = DeviceCondition(audioDeviceName = "AirPods")), s, a, ctx))
+        assertTrue(RuleEngine.matchesConditions(ConditionSet(device = DeviceCondition(latitude = 40.7135, longitude = -74.0070, radiusMeters = 200)), s, a, ctx))
+        assertFalse(RuleEngine.matchesConditions(ConditionSet(device = DeviceCondition(latitude = 40.8000, longitude = -74.0060, radiusMeters = 200)), s, a, ctx))
+        // No location available -> a location condition safely does not match.
+        assertFalse(RuleEngine.matchesConditions(ConditionSet(device = DeviceCondition(latitude = 40.7128, longitude = -74.0060, radiusMeters = 500)), s, a, TestData.context()))
+        assertFalse(RuleEngine.matchesConditions(ConditionSet(device = DeviceCondition(wifiSsid = "HomeNet-5G")), s, a, TestData.context()))
+    }
+
+    @Test
+    fun haversineDistanceIsAccurate() {
+        // ~111.2 km per degree of latitude at the equator.
+        val oneDegree = RuleEngine.haversineMeters(0.0, 0.0, 1.0, 0.0)
+        assertEquals(111_195.0, oneDegree, 200.0)
+        assertEquals(0.0, RuleEngine.haversineMeters(40.0, -74.0, 40.0, -74.0), 0.001)
+        val nycToNewark = RuleEngine.haversineMeters(40.7128, -74.0060, 40.7357, -74.1724)
+        assertEquals(14_500.0, nycToNewark, 1_500.0)
+    }
+
+    @Test
+    fun vipGateMatchesNamesChatsAndWordsCaseInsensitively() {
+        val s = TestData.snapshot(title = "Family", text = "Mom: Please pick up the kids after school.", group = true, conversationTitle = "Family", sender = "Mom")
+        assertEquals("MOM", VipGate.match(s, listOf("Boss", "MOM")))
+        assertEquals("school", VipGate.match(s, listOf("school")))
+        assertEquals("family", VipGate.match(s, listOf("family")))
+        assertEquals(null, VipGate.match(s, listOf("lottery", "Alice")))
+        assertEquals(null, VipGate.match(s, emptyList()))
     }
 
     @Test

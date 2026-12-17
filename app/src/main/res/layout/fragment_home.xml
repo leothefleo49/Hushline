@@ -314,6 +314,15 @@
                 android:text="New rule" />
         </LinearLayout>
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_pause"
+            style="@style/Widget.Hushline.Button.Outlined"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            app:icon="@drawable/ic_pause"
+            android:text="Pause Hushline" />
+
         <!-- Autopilot card -->
         <com.google.android.material.card.MaterialCardView
             style="@style/Widget.Hushline.Card"

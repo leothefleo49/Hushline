@@ -159,7 +159,7 @@ These are **what the source requested**, not proof that audio was physically emi
 | `ruleId` / `ruleName` | Matched rule, or `null`/empty. Autopilot events use ruleName `Autopilot`, ruleId null. An urgent breakthrough records the rule that stepped aside |
 | `outcome` | See Outcome values below |
 | `outcomeLabel` | Human-readable label |
-| `detail` | Rule explanation, breakthrough reason, digest/Autopilot details, failure notes, restoration/OTP notes |
+| `detail` | Rule explanation, breakthrough reason (including `VIP breakthrough · matched “…”`), pause note, autopilot details, failure notes, restoration/OTP notes, or the auto-reply text actually sent (`Quick reply sent via “Reply”: “…”`) |
 | `batchId` | Digest batch ID (`dig-…`) for `COMPRESSED` events |
 | `restored` | True if re-posted from the audit screen as a silent card |
 
@@ -182,6 +182,7 @@ These are **what the source requested**, not proof that audio was physically emi
 | `REMINDING` | Custom alert + repeating reminder started (original remains) |
 | `OTP_EXTRACTED` | OTP rule matched; code card outcome recorded separately |
 | `AUTOPILOT` | No rule matched; Autopilot held it silently based on low predicted engagement |
+| `REPLIED` | Auto-reply rule matched; a quick reply was sent (or attempted) through the source notification's RemoteInput direct-reply action. Check `outcome` (`SENT` vs `FAILED`) |
 | `RESTORED` | Reserved constant (restoration is represented by `restored=true` on the original event) |
 
 #### Outcome values
@@ -200,6 +201,7 @@ These are **what the source requested**, not proof that audio was physically emi
 | `ACTIVE` | Repeating reminder active |
 | `STOPPED` | Reminder stopped (dismiss/open/original removed) |
 | `RESURFACED` | Older snoozed event returned; a new `RESUMED` event logs the return itself |
+| `SENT` | Auto-reply was handed to the source app's RemoteInput PendingIntent successfully |
 
 ### Confirmation & timing audit
 
@@ -288,20 +290,27 @@ Settings → **Back up rules (JSON)** writes:
         "ongoing": "SKIP", "minUrgency": null, "minImportance": null,
         "minPromo": null, "maxPromo": null, "minHuman": null, "minTransactional": null,
         "time": null,
-        "device": {"screenOn": "ANY", "charging": "ANY", "headphones": "ANY", "network": "ANY"}
+        "device": {
+          "screenOn": "ANY", "charging": "ANY", "headphones": "ANY", "network": "ANY",
+          "wifiSsid": "", "audioDeviceName": "", "latitude": null, "longitude": null, "radiusMeters": 200
+        }
       },
       "action": {
         "type": "MUTE", "minutes": 60, "mirror": false,
-        "redactTitle": false, "urgentBreakthrough": true, "alertSound": "alarm"
+        "redactTitle": false, "urgentBreakthrough": true, "alertSound": "alarm",
+        "replyText": ""
       },
       "createdAt": 1797384430000, "updatedAt": 1797384430000,
-      "triggerCount": 0, "lastTriggeredAt": 0
+      "triggerCount": 0, "lastTriggeredAt": 0,
+      "priority": 2
     }
   ]
 }
 ```
 
-`EventExporter.parseRulesJson(text)` parses this schema and resets ids/trigger counters (unit-tested round-trip). There is not yet an import UI button; the parser is ready for a future release.
+`EventExporter.parseRulesJson(text)` parses this schema and resets ids/trigger counters. Since 1.1.0, **Settings → Restore rules from backup (JSON)** lets you pick a backup file with Android's file picker; after confirmation the rules are appended in backup order, enabled states are preserved, and IDs/trigger counts are reset. Rule fields since 1.0.0 are backward-compatible: older backups without `priority`, `replyText`, or the extended `device` fields load with safe defaults (`priority` assigned on import, empty reply text, inactive extra conditions).
+
+Alert sounds in rules: `"alarm"`, `"chime"`, `"silent"`, or `"custom:<content-uri>"` (the URI returned by Android's system sound picker; a HIGH alert channel is created per URI hash on first use). Auto-reply rules use `"type":"AUTO_REPLY"` with `"replyText":"…"`.
 
 ---
 

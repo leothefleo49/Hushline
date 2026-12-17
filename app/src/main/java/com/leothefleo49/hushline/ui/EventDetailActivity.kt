@@ -124,7 +124,13 @@ class EventDetailActivity : BaseActivity() {
 
         // Timing & alert audit
         val badge = findViewById<TextView>(R.id.tv_detail_timing_badge)
-        if (e.outcome == Outcomes.FAILED) {
+        if (e.decision == Decisions.REPLIED) {
+            when (e.outcome) {
+                Outcomes.SENT -> Chips.style(badge, "Reply sent", color(R.color.status_ok_bg), color(R.color.status_ok))
+                Outcomes.FAILED -> Chips.style(badge, "Reply failed", color(R.color.status_bad_bg), color(R.color.status_bad))
+                else -> Chips.style(badge, "Sending reply…", color(R.color.status_neutral_bg), color(R.color.status_neutral))
+            }
+        } else if (e.outcome == Outcomes.FAILED) {
             Chips.style(badge, "Suppression failed", color(R.color.status_bad_bg), color(R.color.status_bad))
         } else if (e.outcome == Outcomes.REQUESTED && e.suppressed) {
             Chips.style(badge, "Removal pending", color(R.color.status_neutral_bg), color(R.color.status_neutral))
@@ -152,6 +158,7 @@ class EventDetailActivity : BaseActivity() {
         }
         findViewById<TextView>(R.id.tv_detail_alert).text = alertLine
         val timingDetail = when {
+            e.decision == Decisions.REPLIED -> "Replies are sent through the source notification's own direct-reply action. No alert suppression was attempted; the original notification is left in your shade."
             !e.suppressed -> "No alert suppression was attempted for this decision."
             e.outcome == Outcomes.FAILED -> "Hushline could not confirm removal after retrying. The notification may still be in your shade and the alert may have played."
             else -> e.verdict.detail + (if (e.alertRequested) " Verdict uses Hushline's 300 ms fast-interrupt and 900 ms risk budgets over callback lag + cancel latency." else "")

@@ -8,8 +8,20 @@ It is an independent open-source project, **not affiliated with or endorsed by B
 
 [![Platform](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84?logo=android&logoColor=white)](#device-support)
 [![No Internet Permission](https://img.shields.io/badge/permission-INTERNET%20not%20requested-0F766E)](#privacy-by-construction)
-[![Tests](https://img.shields.io/badge/unit%20tests-90%20passing-15803D)](#testing)
+[![Tests](https://img.shields.io/badge/unit%20tests-96%20passing-15803D)](#testing)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+## Download for your phone
+
+[![Download Hushline.apk](https://img.shields.io/badge/⬇_Download-Hushline.apk-0F766E?style=for-the-badge&logo=android&logoColor=white)](https://github.com/leothefleo49/Hushline/releases/latest/download/Hushline.apk)
+
+**Permanent download link:** https://github.com/leothefleo49/Hushline/releases/latest/download/Hushline.apk
+
+Scan the QR code with your phone camera to open the APK download directly:
+
+<img src="docs/download-qr.png" width="190" alt="QR code for the latest Hushline APK" />
+
+<sub>Current version: **v1.1.0** · Android 8.0+ · signed release APK · no `INTERNET` permission</sub>
 
 ---
 
@@ -31,8 +43,11 @@ Most notification managers stop at "app + keyword → dismiss". Hushline combine
 
 | Capability | What you get in Hushline |
 | --- | --- |
-| **10 rule actions** | Block, Dismiss, Mute (silent copy stays in shade), Redact, Snooze via Android, Compress & batch into one digest, Cooldown, Custom alert, Remind me repeatedly, Extract verification code |
-| **Deep conditions** | Apps & exclusions, keywords (any/all), exclude words, sender/chat matching, regex, 23 notification types, group-chat filters, ongoing safety modes, 5 neural score filters, schedules (incl. overnight windows + day masks), screen/power/headphones/network context |
+| **11 rule actions** | Block, Dismiss, Mute (silent copy stays in shade), Redact, Snooze via Android, Compress & batch into one digest, Cooldown, Custom alert (built-in or custom sound), Remind me repeatedly, Auto-reply via the notification's own direct reply, Extract verification code |
+| **Deep conditions** | Apps & exclusions, keywords (any/all), exclude words, sender/chat matching, regex, 23 notification types, group-chat filters, ongoing safety modes, 5 neural score filters, schedules (incl. overnight windows + day masks), screen/power/headphones/network context, **exact Wi-Fi name**, **connected audio-device name**, **location within a radius** |
+| **VIP breakthrough** | A personal VIP list (names, chats, numbers, phrases) that always bypasses rules and Autopilot while enabled |
+| **Global Pause** | Pause all rules and Autopilot for 15m / 1h / 4h / until tomorrow 8:00; notifications pass through untouched, and due digests/reminders wait until resume |
+| **Rule ordering & restore** | Move rules up/down to change first-match priority in one tap; back up rules to JSON and restore them from a backup file |
 | **Understands the type** | 23 types including Message, Group chat, OTP, Call, Missed call, Delivery, Transaction, Security, Travel, Calendar, Reminder, Alarm, Promo, News, Social, Health, Media, Download, Navigation, System, and Android-hidden sensitive notifications |
 | **Detects group chats** | MessagingStyle group flag, multiple distinct senders, and conservative `"Sender: message"` heuristics — works across WhatsApp, Telegram, Signal, Slack, Discord, Teams, Google Messages, Samsung Messages, and others |
 | **Tiny neural network** | Quantized 177 → 16 → 5 MLP, **2,933 parameters**, **2,912 bytes** of int8 weights (10.5 KB JSON asset). Scores urgency, importance, promo, human, and transactional signals |
@@ -56,14 +71,15 @@ Most notification managers stop at "app + keyword → dismiss". Hushline combine
 
 ## Install
 
-1. Download `Hushline-v1.0.0.apk` from the [Releases](https://github.com/leothefleo49/Hushline/releases) page.
-2. Sideload it on your Android phone (allow "Install unknown apps" for your browser/file manager when prompted).
+1. On your phone, tap the **Download** button above (or scan the QR code) — it always points to the latest APK: `https://github.com/leothefleo49/Hushline/releases/latest/download/Hushline.apk`. Older builds remain on the [Releases](https://github.com/leothefleo49/Hushline/releases) page.
+2. Sideload it on your Android phone (allow "Install unknown apps" for your browser/file manager when prompted). The APK is signed; updates keep your data because the signing key is consistent.
 3. Open Hushline → **Enable notification access** → find **Hushline** in the list and allow it.
 4. Allow **Hushline notifications** (Android 13+ asks at runtime, or via the banner). Silent copies, digests, OTP cards, and alerts are Hushline's own notifications.
 5. Optional but recommended:
    - **Alarms & reminders** access (Settings → Access): makes digest releases and repeated reminders fire precisely. Without it Android batches alarms and may delay them by up to about a minute; overdue items flush when Hushline opens.
    - **Battery optimization settings**: exclude Hushline on aggressive OEM builds (Xiaomi/HyperOS, Huawei/EMUI, Samsung, OnePlus/Oppo/Vivo) so the system keeps the listener bound.
    - **Autopilot**: off by default; turn on from Today or Settings if you want habit-based quieting when no rule matches.
+   - **VIP list / location/Wi-Fi**: entirely optional. Location permission is requested only when you tap *Use current Wi-Fi* or *Use current* location in the rule editor.
 
 Requires Android 8.0 (API 26) or newer. Targets Android 15 (API 35).
 
@@ -73,7 +89,7 @@ Requires Android 8.0 (API 26) or newer. Targets Android 15 (API 35).
 
 ### Start from a template
 
-Open **Rules → Templates** and pick one, then review and save. Ten templates ship with Hushline:
+Open **Rules → Templates** and pick one, then review and save. Twelve templates ship with Hushline:
 
 - Dismiss promos & marketing
 - Group chat cooldown
@@ -85,8 +101,16 @@ Open **Rules → Templates** and pick one, then review and save. Ten templates s
 - Snooze emails for an hour
 - Overnight digest while charging
 - Redact banking & security text
+- **Driving auto-reply** — quick-replies to 1:1 messages when headphones/car audio are connected
+- **Quiet on work Wi-Fi** — quiet social/news/promos on a named Wi-Fi network
 
-Templates are never active until you save them. All rules are checked top-to-bottom; the first match wins. Reorder priority by creating the more specific rule earlier (rule order in the database follows creation order).
+Templates are never active until you save them. All rules are checked top-to-bottom; the first match wins. Use the **↑ / ↓** buttons on each rule card to change evaluation order at any time. The order is stored in the database (`priority`) and included in rule backups.
+
+### VIP list, Pause, and rule backups
+
+- **VIP breakthrough** (Settings → Intelligence): add names, chats, numbers, or phrases (one per line). While enabled, matching notifications always pass through rules and Autopilot, and the log records `VIP breakthrough · matched “…”`.
+- **Pause Hushline** (Today): pause for 15 minutes, 1 hour, 4 hours, or until tomorrow 8:00 AM. While paused, rules and Autopilot are skipped, scheduled digests and due reminders wait, and everything passes through untouched. Tap **Resume** to flush overdue items immediately.
+- **Restore rules** (Settings → Data & export): choose a rules JSON backup; imported rules are appended after your current rules with IDs/trigger counts reset and each rule's saved enabled state preserved.
 
 ### Actions
 
@@ -99,8 +123,9 @@ Templates are never active until you save them. All rules are checked top-to-bot
 | **Snooze** | Uses Android's native `snoozeNotification`; the system brings the original notification back later. |
 | **Compress & batch** | Holds matching notifications and releases **one digest** after N minutes — or when the rule's schedule window ends when N = 0. |
 | **Cooldown** | Allows the first notification per app/chat, suppresses repeats for the window. Repeats can be dismissed or kept as silent copies. Urgent items can break through. |
-| **Custom alert** | Posts a high-priority Hushline alert with an alarm tone, chime, or silent popup. |
+| **Custom alert** | Posts a high-priority Hushline alert with an alarm tone, chime, silent popup, or **custom sound** picked through Android's system sound picker. |
 | **Remind me** | Posts a high-priority alert and repeats it every N minutes until you open or dismiss the alert, or the original notification is opened/swiped. |
+| **Auto-reply** | Sends your reply text through the source notification's own direct-reply action (`RemoteInput`) — no SMS permission. If the notification has no direct-reply action, nothing is sent and the log records `Reply failed` with a reason. Works with messaging apps that expose standard direct reply (e.g. WhatsApp, Signal, Telegram, Google Messages). |
 | **Extract code** | Extracts a verification code into a silent tap-to-copy Hushline card. The code is never stored in the log. |
 
 ### Conditions at a glance
@@ -113,11 +138,15 @@ Templates are never active until you save them. All rules are checked top-to-bot
 - **Smart filters** — urgency ≥, importance ≥, promo ≥ / ≤, human ≥, transactional ≥.
 - **Schedules** — start/end time in local time (cross-midnight supported), day-of-week mask, optional all-day windows.
 - **Device context** — screen on/off, charging/battery, headphones/Bluetooth audio, network (Wi-Fi / cellular / offline / other).
+- **Wi-Fi network name** — match the exact SSID (case-insensitive). *Use current Wi-Fi* fills it with the connected network; requires location permission while Hushline is active (Android requirement for reading SSIDs) and location services on.
+- **Audio device name** — match part of a connected headphone, headset, or Bluetooth audio output's product name (e.g. `WH-1000XM5`). *Use current audio* fills it from active audio outputs (no Bluetooth permission needed).
+- **Location radius** — match within N meters of a latitude/longitude. *Use current* captures the latest system location fix; requires location permission. Coordinates are stored only in the rule and never exported.
 - **Urgent breakthrough** — per-rule bypass for calls, alarms, OTPs, urgent wording, and high neural urgency.
+- **VIP breakthrough, Pause, schedule windows, and ongoing safety** add list-wide or global controls on top of per-rule conditions.
 
 ### Audit log & export
 
-**Log** lists every notification Hushline has seen, newest first, with search + chips (Allowed, Blocked, Dismissed, Muted, Redacted, Snoozed, Compressed, Alerts, Cooldown, Leaks / failed). Tap an event for the full audit:
+**Log** lists every notification Hushline has seen, newest first, with search + chips (Allowed, Blocked, Dismissed, Muted, Redacted, Snoozed, Compressed, Alerts, Replied, Cooldown, Leaks / failed). Tap an event for the full audit:
 
 - **Source alert profile** — what the app's channel requested: sound, vibration, popup, fullscreen, channel name and importance.
 - **Timing audit** — callback lag after post, time to issue the action after the callback, confirmation state, removal reason, and a verdict: *Quiet from source*, *Interrupted in time*, *Leak risk*, *Alert likely leaked*, or *Block failed*.
@@ -171,15 +200,26 @@ adb shell cmd appops set --user 0 com.leothefleo49.hushline RECEIVE_SENSITIVE_NO
 
 Hushline declares the optional `RECEIVE_SENSITIVE_NOTIFICATIONS` permission (never granted at install) and was verified on Android 15 with this opt-in: the OTP code card appeared and the code was copied by tapping the card. On Android 8–14 this restriction does not exist. This app-op is optional and not required for any other feature.
 
-### What is deliberately not included
+### Auto-reply details and safety
+
+Auto-reply is deliberately implemented **without** SMS permissions or background activity launches: Hushline sends your text through the source notification's own `RemoteInput` direct-reply action. That means:
+
+- It only works when the source app exposes a free-form direct-reply action and honours replies sent through its notification `PendingIntent` (WhatsApp, Signal, Telegram, Google Messages and most modern messaging apps do; apps with locked-down or missing reply actions will produce `Reply failed` in the log, and nothing is sent).
+- It cannot verify the recipient beyond the notification's own conversation binding — the source app routes the reply. Test it on a trusted conversation first before using it broadly (e.g. while driving).
+- Group chats are excluded in the "Driving auto-reply" template by default (`Not group chats`), and the template only runs while headphones/car audio are connected.
+- The original notification is left in the shade. The reply text is recorded in the event's `detail` field and exports.
+
+Auto-reply is new in 1.1.0; like any notification automation it depends on each messaging app's direct-reply implementation. If a particular app rejects background RemoteInput replies, Hushline reports `Reply failed` rather than claiming success.
+
+### What is still deliberately not included
 
 To keep Hushline focused, local-only, and safe:
 
-- Auto-replies and phone-call rejection (require SMS/Telecom roles and carry real risk of replying to the wrong thread or rejecting a real call).
-- Tasker intents, accessibility-service auto-taps, flashlight/speech actions, Wear OS companions.
-- Location/Wi-Fi-SSID/Bluetooth-device-name conditions (Hushline has screen, power, headphones/Bluetooth audio presence, and network type).
-- Custom user-picked sound files (three built-in alert channels: alarm, chime, silent popup).
+- Phone-call rejection/answering (requires the Telecom default-dialer role or privileged call-screening APIs; calls are never auto-dismissed or auto-rejected by Hushline rules unless you explicitly target their notifications).
+- Tasker intents, accessibility-service auto-taps, flashlight/speech actions, and a Wear OS companion app.
 - Per-contact rules from the system contacts database (sender/chat text matching works without contacts permission).
+- A map picker UI for locations (you can use *Use current location* or enter latitude/longitude and a radius).
+- Per-rule custom vibration patterns (custom sounds are supported via Android's system sound picker; vibration uses the alert channel's pattern).
 
 If you need these, they are good candidates for future releases; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for extension points.
 
@@ -196,8 +236,9 @@ Hushline's manifest does **not** request `android.permission.INTERNET` (or any n
 | `QUERY_ALL_PACKAGES` | Resolve app labels/icons for arbitrary notification producers and the app picker |
 | `RECEIVE_BOOT_COMPLETED` | Reschedule digests/reminders after reboot |
 | `VIBRATE`, `WAKE_LOCK` | Alert/reminder channels and alarm delivery |
-| `ACCESS_NETWORK_STATE` | Evaluate the network-type rule condition locally |
-| `BLUETOOTH_CONNECT` | Detect connected Bluetooth audio for the headphones condition; guarded and optional |
+| `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` | Evaluate network type and (optionally) read the current Wi-Fi SSID locally |
+| `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `NEARBY_WIFI_DEVICES` | Optional, requested only when you add a Wi-Fi name or location condition or tap *Use current* in the rule editor. Used to read the current SSID and latest location fix locally; never exported |
+| `BLUETOOTH_CONNECT` | Guarded headset/Bluetooth context detection; the audio-device-name condition uses `AudioManager` output product names first |
 | `SCHEDULE_EXACT_ALARM` | Optional precise digest/reminder timing; user-grantable "Alarms & reminders" access |
 | `RECEIVE_SENSITIVE_NOTIFICATIONS` | Optional privileged app-op for Android 15+ OTP text; never granted at install |
 
@@ -246,7 +287,7 @@ The model is intentionally tiny so it stays far below the noise floor of older p
 Requirements: JDK 17, Android SDK Platform 35 and Build-Tools 35.0.0. Gradle wrapper is included (Gradle 8.13, AGP 8.13.0, Kotlin 2.2.20).
 
 ```bash
-# Unit tests (90 tests)
+# Unit tests (96 tests)
 ./gradlew :app:testDebugUnitTest
 
 # Debug APK
@@ -258,7 +299,7 @@ Requirements: JDK 17, Android SDK Platform 35 and Build-Tools 35.0.0. Gradle wra
 
 Release signing uses environment variables `HUSH_SIGNING_STORE`, `HUSH_SIGNING_STORE_PASSWORD`, `HUSH_SIGNING_KEY_ALIAS`, `HUSH_SIGNING_KEY_PASSWORD` (never commit a keystore). The included GitHub Actions workflow builds tests + debug artifacts on pushes and publishes a signed release APK on version tags using repository secrets.
 
-> **CI status note:** GitHub Actions runs for this repository were blocked at publish time by a GitHub account billing lock ("job was not started because your account is locked due to a billing issue"). The v1.0.0 APK on the Releases page was therefore built and signed locally from the same commit and signing key. The workflow file is ready and will run once Actions billing/availability is restored.
+> **CI status note:** GitHub Actions runs for this repository were blocked at publish time by a GitHub account billing lock ("job was not started because your account is locked due to a billing issue"). The v1.0.0 and v1.1.0 APKs on the Releases page were therefore built and signed locally from the same commits and signing key. The workflow file is ready and will run once Actions billing/availability is restored.
 
 ### Trying it on an emulator with the test fixture
 
@@ -280,12 +321,19 @@ Presets: `urgent_chat`, `group_chatter`, `direct_chat`, `silent_chat`, `work_men
 
 ## Testing
 
-- **90 JVM unit tests** cover the feature extractor, quantized network behavior, type/group-chat classifier, OTP extraction false-positive guards, rule engine (time windows, day masks, all actions, cooldowns, urgent breakthrough, Autopilot guardrails), timing policy, personal ranker, habit store, rule JSON round-trips, CSV/JSON/JSONL exports, and rule backups. Run `./gradlew :app:testDebugUnitTest`.
-- **Signed release APK verified on an Android 15 x86_64 emulator** (1.7 MB, R8 minified/shrunk, `apksigner` v2/v3 verified): clean install, listener binding, 17 fixture/shell notifications, rule actions, exact alarms, Autopilot, and all three export formats (JSONL saved in the debug run; CSV 17 events × 57 columns and JSON 17 events × 59 fields saved through the file picker from the release build).
-- **On-device end-to-end verification** (the test fixture plus `testfixture` broadcasts):
-  - Created rules via the template UI and via seeded DB checks; verified Mute, Redact, Snooze → Android return/resurface, Compress & batch → digest release via exact alarm, Custom alert, Remind me (repeat + dismiss action), Extract OTP (with ADB sensitive app-op), Autopilot suppression, urgent breakthrough, and cooldown.
-  - Verified cancellation confirmations, timing verdicts, callback lag, and cancel latency (typically 4–20 ms after the callback, with occasional 20–60 ms callbacks).
-  - Verified JSONL export saved through the system file picker (18 real events, 59 fields; CSV/JSON formats and 57 CSV columns verified by unit tests and the same stream writers), mirror restore/open, feedback → ranker weight updates, and reminder dismissal.
+- **96 JVM unit tests** cover the feature extractor, quantized network behavior, type/group-chat classifier, OTP extraction false-positive guards, rule engine (time windows, day masks, all 11 actions including Auto-reply, cooldowns, urgent breakthrough, Autopilot guardrails, VIP matching, Wi-Fi/audio/location conditions, Haversine distance), timing policy, personal ranker, habit store, rule JSON round-trips (priority, custom alert sounds, reply text, extended device conditions, legacy defaults), CSV/JSON/JSONL exports, and rule backups. Run `./gradlew :app:testDebugUnitTest`.
+- **Signed release APK v1.1.0 verified on an Android 15 x86_64 emulator** (1.73 MB, R8 minified/shrunk, `apksigner` v2/v3 verified). In-place update from v1.0.0 migrated SQLite schema v1 → v2 (`priority = id`) while preserving all existing rules and events.
+- **v1.1.0 end-to-end checks** (release build + fixture with a real mutable RemoteInput reply action):
+  - **Auto-reply:** fixture logged `REPLY_RECEIVED id=801 text=I'm driving right now — I'll get back to you soon.` and the event was `REPLIED / SENT`; while Pause was active the same notification was `ALLOWED` with a paused detail; after Resume a second auto-reply was sent and logged `SENT`.
+  - **VIP breakthrough:** with VIP `Hiking crew`, a non-urgent group-chatter notification that would normally be muted was `BREAKTHROUGH` with detail naming the VIP and rule; the original stayed active.
+  - **Custom alert sound:** a rule using `custom:content://settings/system/alarm_alert` posted a HIGH alert and created channel `hush_alert_custom_cf9ab659` with that sound URI and USAGE_ALARM.
+  - **Wi-Fi condition:** a system notification matching rule `wifiSsid = AndroidWifi` was `DISMISSED / CONFIRMED` (fallback from transport info to `WifiManager.connectionInfo` was added after testing).
+  - **Location condition:** a notification matching a 500 m radius around the device's reported fix was `DISMISSED / CONFIRMED`.
+  - **Rule ordering:** UI ↑/↓ swapped two rules and persisted new priorities to SQLite.
+  - **Pause/Resume:** Today dialog paused for 1 hour, showed `PAUSED until …` in the hero and resume button, skipped rules, then Resume cleared the pause and resumed processing.
+  - **VIP UI + rule backup/restore:** VIP dialog pre-filled `Hiking crew`; Back up rules saved an 11-rule JSON via SAF containing priorities, custom sound URI, and reply text; Restore rules imported a 1-rule JSON via OpenDocument after confirmation, appending it disabled at the next priority. Testing caught and fixed an `applicationContext` dialog-theme crash in the restore confirmation.
+  - **Rule editor UI:** new Wi-Fi/audio/location card rendered; *Use current audio* reported no connected headset; *Use current location* filled `39.237255, -123.150032`; Auto-reply and Custom alert field toggles worked; the system alert-sound picker launched without crashing.
+- **v1.0.0 baseline also verified** in the same emulator: template creation via UI, Mute, Redact, Snooze → return/resurface, Compress & batch → digest release via exact alarm, Custom alert, Remind me (repeat + dismiss), Extract OTP (with ADB sensitive app-op), Autopilot suppression, urgent breakthrough, cooldown, mirror restore/open, feedback → ranker weight updates, reminder dismissal, and JSONL/CSV/JSON exports through the file picker (17 events, 59 JSON fields, 57 CSV columns).
 - The fixture was also used to verify that channel metadata resolved through `Ranking.getChannel()` correctly classified HIGH channels as requesting sound + vibration + popup and LOW channels as quiet.
 
 ---
@@ -301,9 +349,10 @@ app/src/main/java/com/leothefleo49/hushline/
     TinyNet.kt               Quantized MLP loader + inference
     Habits.kt                HabitStore, PersonalRanker, NeuralEngine, UrgentGate
     NotificationClassifier.kt  23-type + group-chat + OTP heuristics
-    RuleEngine.kt            Schedule evaluator, cooldown tracker, rule evaluation, Autopilot
-    RuleTemplates.kt         Ten starter rules
+    RuleEngine.kt            Schedule evaluator, cooldown tracker, rule evaluation, Autopilot, VIP gate
+    RuleTemplates.kt         Twelve starter rules
     NotificationParser.kt    StatusBarNotification → compact snapshot + alert profile
+    NotificationReply.kt     RemoteInput direct-reply target extraction + send
     Exporter.kt              JSONL / JSON / CSV / rules backup formatting
   data/HushDatabase.kt       SQLite schema + queries
   service/
@@ -327,7 +376,9 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/MODEL.md](doc
 - **Alert onset cannot be fully prevented by a third-party listener.** See "Stock Android alerts before listeners are called". Hushline minimizes latency and reports what happened; first milliseconds of sound are outside any third-party app's control on stock Android.
 - **OTP reading is OS-restricted on Android 15+.** Hushline detects and labels hidden content; optional ADB app-op is documented above.
 - **A tiny model trained on 487 examples is not a general-purpose LLM.** It recognizes patterns around urgency, marketing, human conversation, and transactions well in its domain, but unusual phrasing can still fool any head. Calibration heuristics, explicit rules, urgent breakthrough, and on-device personalization exist to compensate. Treat it as a fast prior, not an oracle.
-- **No auto-reply, call rejection, Tasker, accessibility taps, or Wear OS integration.**
+- **Auto-reply depends on each app's direct-reply support.** Hushline only sends through the source notification's own RemoteInput action; apps without a free-form reply action log `Reply failed` and nothing is sent. Test on a trusted contact before broad use. Phone-call rejection, Tasker, accessibility taps, and Wear OS integration are still not included.
+- **Wi-Fi name and location conditions need location permission** (an Android requirement for reading SSIDs) and location services. Last-known location depends on a recent system fix; reading SSIDs on Android 13+ also uses the Nearby Wi-Fi permission. Audio-device names come from active audio outputs and may be generic for some headsets.
+- **Pause defers scheduled digests/reminders** until resume (explicit "Release now" still works). Active rules resume automatically at the pause end; tap Resume earlier to flush overdue items immediately.
 - **Language:** The model and heuristics are English-centric; tokenization handles Unicode, and metadata-driven classification (MessagingStyle, calls, channels, declared promo, group flags) works in any language, but keyword/neural cues are trained on English examples.
 - **Inexact timing without Alarms & reminders access:** digest and reminder alarms may be batched/delayed by the OS. Hushline flushes overdue items when it opens or the listener reconnects.
 - **Silent copies replace originals.** They open the source app (or Hushline's audit view if the source has no launch intent) and cannot reproduce the source app's custom actions, inline reply, or live progress.

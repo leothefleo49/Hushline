@@ -61,6 +61,20 @@ class ExporterTest {
     )
 
     @Test
+    fun repliedEventSerializesAutoReplyFields() {
+        val e = sampleEvent(decision = Decisions.REPLIED, outcome = Outcomes.SENT).copy(suppressionConfirmed = null, timingVerdict = TimingVerdict.NOT_APPLICABLE.name, detail = "Quick reply sent via “Reply”: “On my way!”")
+        val j = EventExporter.eventToJson(e)
+        assertEquals("REPLIED", j.getString("decision"))
+        assertEquals("Auto-replied", j.getString("decisionLabel"))
+        assertEquals("SENT", j.getString("outcome"))
+        assertEquals("Reply sent", j.getString("outcomeLabel"))
+        assertTrue(j.isNull("suppressionConfirmed"))
+        val row = EventExporter.eventToCsvRow(e)
+        assertEquals(EventExporter.csvColumns.size, row.size)
+        assertEquals("REPLIED", row[EventExporter.csvColumns.indexOf("decision")])
+    }
+
+    @Test
     fun csvColumnsMatchRowWidth() {
         val row = EventExporter.eventToCsvRow(sampleEvent())
         assertEquals("CSV header and row must stay in lockstep", EventExporter.csvColumns.size, row.size)

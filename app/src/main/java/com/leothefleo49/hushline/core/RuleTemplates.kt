@@ -115,5 +115,30 @@ object RuleTemplates {
                 action = RuleAction(type = ActionType.REDACT, redactTitle = false),
             ),
         ),
+        RuleTemplate(
+            title = "Driving auto-reply",
+            description = "When headphones or car audio are connected, send a quick reply through the notification's own direct-reply action for 1:1 messages. Group chats are skipped. Edit the reply text in the rule editor.",
+            rule = Rule(
+                name = "Driving auto-reply",
+                conditions = ConditionSet(
+                    types = setOf(NotificationType.MESSAGE),
+                    groupChat = Tri.NO,
+                    device = DeviceCondition(headphones = Tri.YES),
+                ),
+                action = RuleAction(type = ActionType.AUTO_REPLY, replyText = "I'm driving right now — I'll get back to you soon."),
+            ),
+        ),
+        RuleTemplate(
+            title = "Quiet on work Wi-Fi",
+            description = "When connected to your work Wi-Fi, mute social, news, and promo notifications into silent copies. Change the Wi-Fi name from “Work” to your actual network name in the rule editor; location permission is needed to read the SSID.",
+            rule = Rule(
+                name = "Quiet on work Wi-Fi",
+                conditions = ConditionSet(
+                    types = setOf(NotificationType.SOCIAL, NotificationType.NEWS, NotificationType.PROMO),
+                    device = DeviceCondition(wifiSsid = "Work"),
+                ),
+                action = RuleAction(type = ActionType.MUTE, urgentBreakthrough = true),
+            ),
+        ),
     )
 }

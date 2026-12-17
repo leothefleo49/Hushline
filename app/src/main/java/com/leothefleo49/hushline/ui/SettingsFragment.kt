@@ -13,6 +13,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.Fragment
+import android.widget.EditText
+import android.widget.FrameLayout
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.leothefleo49.hushline.BuildConfig
@@ -44,6 +46,44 @@ class SettingsFragment : Fragment(R.layout.fragment_settings), Refreshable {
             app.mainHandler.post {
                 res.onSuccess { n -> Toast.makeText(ctx, "Backed up $n rule${if (n == 1) "" else "s"}", Toast.LENGTH_SHORT).show() }
                     .onFailure { e -> Toast.makeText(ctx, "Rule backup failed: ${e.message ?: "unknown error"}", Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    private val ruleImportLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        val app = context?.applicationContext?.let { HushApp.get(it) } ?: return@registerForActivityResult
+        app.io.execute {
+            val parsed = runCatching {
+                val text = app.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: error("Could not read the selected file")
+                EventExporter.parseRulesJson(text)
+            }
+            app.mainHandler.post {
+                // Dialogs must be built with the themed Activity context, never the application context.
+                val uiCtx = context ?: return@post
+                parsed.onSuccess { rules ->
+                    if (rules.isEmpty()) {
+                        Toast.makeText(uiCtx, "No rules found in that backup file", Toast.LENGTH_LONG).show()
+                    } else {
+                        MaterialAlertDialogBuilder(uiCtx)
+                            .setTitle("Restore ${rules.size} rule${if (rules.size == 1) "" else "s"}?")
+                            .setMessage("Imported rules are appended after your existing rules in backup order. IDs and trigger counts are reset; each rule keeps its saved enabled/disabled state.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Restore") { _, _ ->
+                                app.io.execute {
+                                    val count = runCatching { app.ruleStore.importRules(rules) }.getOrDefault(0)
+                                    app.mainHandler.post {
+                                        Toast.makeText(uiCtx, "Restored $count rule${if (count == 1) "" else "s"} — check their order in Rules", Toast.LENGTH_LONG).show()
+                                        refresh()
+                                    }
+                                }
+                            }
+                            .show()
+                    }
+                }.onFailure { e ->
+                    Toast.makeText(uiCtx, "Could not restore rules: ${e.message ?: "invalid backup"}", Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -136,7 +176,16 @@ class SettingsFragment : Fragment(R.layout.fragment_settings), Refreshable {
             }
         }
 
+        val swVip = view.findViewById<MaterialSwitch>(R.id.switch_vip)
+        swVip.isChecked = app.prefs.vipEnabled
+        swVip.setOnCheckedChangeListener { _, checked ->
+            app.prefs.vipEnabled = checked
+            refresh()
+        }
+        view.findViewById<View>(R.id.btn_edit_vip).setOnClickListener { editVipList() }
+
         view.findViewById<View>(R.id.btn_export_events).setOnClickListener { ExportDialogFragment.show(parentFragmentManager) }
+        view.findViewById<View>(R.id.btn_import_rules).setOnClickListener { ruleImportLauncher.launch(arrayOf("*/*")) }
         view.findViewById<View>(R.id.btn_export_rules).setOnClickListener {
             val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())
             ruleExportLauncher.launch("hushline-rules-$stamp.json")
@@ -167,6 +216,38 @@ class SettingsFragment : Fragment(R.layout.fragment_settings), Refreshable {
         }
 
         view.findViewById<TextView>(R.id.tv_about_version).text = "Hushline ${BuildConfig.VERSION_NAME}"
+    }
+
+    private fun editVipList() {
+        val ctx = requireContext()
+        val app = HushApp.get(ctx)
+        val edit = EditText(ctx).apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            minLines = 4
+            maxLines = 8
+            hint = "Mom\nFamily group\nschool pickup\n+1 555 0100"
+            setText(app.prefs.vipTermsRaw.replace(", ", "\n"))
+            setSelection(text.length)
+        }
+        val container = FrameLayout(ctx).apply {
+            val pad = (20 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+            addView(edit, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        }
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle("VIP people & words")
+            .setMessage("One name, phrase, or number per line (commas also work). Matching is case-insensitive across the title, sender, chat name, and message text. VIPs always break through rules and Autopilot while the switch above is on.")
+            .setView(container)
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Clear") { _, _ ->
+                app.prefs.vipTermsRaw = ""
+                refresh()
+            }
+            .setPositiveButton("Save") { _, _ ->
+                app.prefs.vipTermsRaw = edit.text.toString().replace('\n', ',')
+                refresh()
+            }
+            .show()
     }
 
     override fun onResume() {
@@ -220,6 +301,13 @@ class SettingsFragment : Fragment(R.layout.fragment_settings), Refreshable {
             else -> R.id.rb_balanced
         }
         if (rg.checkedRadioButtonId != want) rg.check(want)
+        v.findViewById<MaterialSwitch>(R.id.switch_vip).isChecked = app.prefs.vipEnabled
+        val vipTerms = app.prefs.vipTerms()
+        v.findViewById<TextView>(R.id.tv_vip_summary).text = if (vipTerms.isEmpty()) {
+            "No VIPs yet — add names like Mom, partner, boss, or “school pickup”."
+        } else {
+            "VIPs: " + vipTerms.joinToString(", ").take(160) + if (!app.prefs.vipEnabled) " · currently frozen" else " · always break through"
+        }
         updateIntelligenceText()
         refreshDataStats()
     }

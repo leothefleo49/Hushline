@@ -234,7 +234,7 @@ object EventChipLogic {
         val fg: Int
         when (decision) {
             "ALLOWED", "RESUMED" -> { bg = R.color.status_neutral_bg; fg = R.color.status_info }
-            "BREAKTHROUGH", "COOLDOWN_STARTED", "OTP_EXTRACTED" -> { bg = R.color.status_info_bg; fg = R.color.status_info }
+            "BREAKTHROUGH", "COOLDOWN_STARTED", "OTP_EXTRACTED", "REPLIED" -> { bg = R.color.status_info_bg; fg = R.color.status_info }
             "BLOCKED" -> { bg = R.color.status_bad_bg; fg = R.color.status_bad }
             "DISMISSED" -> { bg = R.color.status_neutral_bg; fg = R.color.status_neutral }
             "MUTED", "REDACTED", "AUTOPILOT" -> { bg = R.color.brand_primary_container; fg = R.color.brand_on_primary_container }
@@ -248,6 +248,13 @@ object EventChipLogic {
 
     /** Result chip shown on cards: verdict for suppressed items, outcome label otherwise. */
     fun resultChip(context: Context, event: com.leothefleo49.hushline.core.LogEvent): Triple<String, Int, Int> {
+        if (event.decision == "REPLIED") {
+            return when (event.outcome) {
+                Outcomes.SENT -> Triple("Reply sent", ContextCompat.getColor(context, R.color.status_ok_bg), ContextCompat.getColor(context, R.color.status_ok))
+                Outcomes.FAILED -> Triple("Reply failed", ContextCompat.getColor(context, R.color.status_bad_bg), ContextCompat.getColor(context, R.color.status_bad))
+                else -> Triple("Sending reply…", ContextCompat.getColor(context, R.color.status_neutral_bg), ContextCompat.getColor(context, R.color.status_neutral))
+            }
+        }
         if (event.outcome == Outcomes.FAILED) {
             return Triple("Suppression failed", ContextCompat.getColor(context, R.color.status_bad_bg), ContextCompat.getColor(context, R.color.status_bad))
         }

@@ -1,10 +1,13 @@
 package com.leothefleo49.hushline.service
 
 import android.app.Notification
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.net.Uri
 import android.util.LruCache
 import androidx.core.app.NotificationCompat
 import com.leothefleo49.hushline.R
@@ -172,11 +175,7 @@ object MirrorPoster {
         if (!canNotify(context)) return false
         runCatching { NotificationChannels.ensure(context) }
         val alertId = alertIdFor(eventId)
-        val channel = when (sound) {
-            "chime" -> NotificationChannels.ALERT_CHIME
-            "silent" -> NotificationChannels.ALERT_SILENT
-            else -> NotificationChannels.ALERT_ALARM
-        }
+        val channel = channelForSound(context, sound)
         val openIntent = Intent(context, HushActionReceiver::class.java).apply {
             action = ACTION_OPEN_ALERT
             putExtra(EXTRA_EVENT_ID, eventId)
@@ -281,5 +280,41 @@ object MirrorPoster {
 
     fun cancel(context: Context, id: Int) {
         runCatching { context.getSystemService(NotificationManager::class.java)?.cancel(id) }
+    }
+
+    /** Maps a rule's alertSound setting to a channel, creating a per-URI HIGH channel for custom sounds. */
+    private fun channelForSound(context: Context, sound: String): String {
+        if (!sound.startsWith("custom:")) {
+            return when (sound) {
+                "chime" -> NotificationChannels.ALERT_CHIME
+                "silent" -> NotificationChannels.ALERT_SILENT
+                else -> NotificationChannels.ALERT_ALARM
+            }
+        }
+        val uriStr = sound.removePrefix("custom:").trim()
+        if (uriStr.isEmpty()) return NotificationChannels.ALERT_ALARM
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return NotificationChannels.ALERT_ALARM
+        val id = "hush_alert_custom_" + Integer.toHexString(uriStr.hashCode())
+        if (nm.getNotificationChannel(id) == null) {
+            val created = runCatching {
+                val ch = NotificationChannel(id, "Urgent alerts · custom sound", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "High-priority Hushline alerts with a custom sound chosen in a rule."
+                    setSound(
+                        Uri.parse(uriStr),
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    enableVibration(true)
+                    vibrationPattern = longArrayOf(0, 500, 250, 500)
+                    lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+                }
+                nm.createNotificationChannel(ch)
+                ch
+            }.getOrNull()
+            if (created == null) return NotificationChannels.ALERT_ALARM
+        }
+        return id
     }
 }

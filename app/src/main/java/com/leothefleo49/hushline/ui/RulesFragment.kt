@@ -42,6 +42,14 @@ class RulesFragment : Fragment(R.layout.fragment_rules), Refreshable {
                 refresh()
             },
             onDelete = { rule -> confirmDelete(rule) },
+            onMoveUp = { rule ->
+                app.ruleStore.move(rule.id, up = true)
+                refresh()
+            },
+            onMoveDown = { rule ->
+                app.ruleStore.move(rule.id, up = false)
+                refresh()
+            },
         )
         adapter = ruleAdapter
         list.layoutManager = LinearLayoutManager(ctx)

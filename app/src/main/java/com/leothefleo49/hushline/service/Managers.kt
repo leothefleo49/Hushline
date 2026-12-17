@@ -1,16 +1,23 @@
 package com.leothefleo49.hushline.service
 
+import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.wifi.WifiInfo
+import android.net.wifi.WifiManager
 import android.os.BatteryManager
+import android.os.Build
 import android.os.PowerManager
+import androidx.core.content.ContextCompat
 import com.leothefleo49.hushline.ChangeBus
 import com.leothefleo49.hushline.HushApp
 import com.leothefleo49.hushline.core.DeviceContext
@@ -24,24 +31,52 @@ import com.leothefleo49.hushline.core.RuleEngine
 import java.util.UUID
 
 object DeviceContextProvider {
-    fun read(context: Context, now: Long): DeviceContext {
+    private data class Extended(
+        val at: Long,
+        val wifiSsid: String,
+        val latitude: Double?,
+        val longitude: Double?,
+    )
+
+    @Volatile
+    private var extendedCache: Extended? = null
+
+    private fun hasLocationPermission(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    /** Reads current Wi-Fi name, connected audio-device names, and last location (if permitted). */
+    @Suppress("DEPRECATION")
+    fun readExtendedNow(context: Context, now: Long = System.currentTimeMillis()): DeviceContext {
         val power = context.getSystemService(PowerManager::class.java)
         val screenOn = runCatching { power?.isInteractive ?: true }.getOrDefault(true)
-        val battery = context.getSystemService(BatteryManager::class.java)
-        val charging = runCatching { battery?.isCharging ?: false }.getOrDefault(false)
-        val headphones = runCatching {
-            val am = context.getSystemService(AudioManager::class.java) ?: return@runCatching false
+        val charging = runCatching { context.getSystemService(BatteryManager::class.java)?.isCharging ?: false }.getOrDefault(false)
+        var headphones = false
+        val audioNames = mutableListOf<String>()
+        runCatching {
+            val am = context.getSystemService(AudioManager::class.java) ?: return@runCatching
             val outputs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-            outputs.any {
-                it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
-                    it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
-                    it.type == AudioDeviceInfo.TYPE_USB_HEADSET ||
-                    it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
-                    it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-                    it.type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
-                    it.type == AudioDeviceInfo.TYPE_BLE_SPEAKER
+            for (device in outputs) {
+                val headset = device.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                    device.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                    device.type == AudioDeviceInfo.TYPE_USB_HEADSET ||
+                    device.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                    device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                    device.type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                    device.type == AudioDeviceInfo.TYPE_BLE_SPEAKER
+                if (headset) headphones = true
+                if (device.type in setOf(
+                        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                        AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER,
+                        AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                        AudioDeviceInfo.TYPE_USB_HEADSET
+                    )
+                ) {
+                    val prod = device.productName?.toString()?.trim().orEmpty()
+                    if (prod.isNotBlank() && prod !in audioNames) audioNames += prod
+                }
             }
-        }.getOrDefault(false)
+        }
         val network = runCatching {
             val cm = context.getSystemService(ConnectivityManager::class.java)
             val active = cm?.activeNetwork ?: return@runCatching NetworkCondition.OFFLINE
@@ -52,7 +87,103 @@ object DeviceContextProvider {
                 else -> NetworkCondition.OTHER
             }
         }.getOrDefault(NetworkCondition.OTHER)
-        return DeviceContext(now, screenOn, charging, headphones, network)
+
+        var ssid = ""
+        var lat: Double? = null
+        var lon: Double? = null
+        if (hasLocationPermission(context)) {
+            ssid = runCatching {
+                val cm = context.getSystemService(ConnectivityManager::class.java)
+                val wm = context.applicationContext.getSystemService(WifiManager::class.java)
+                val rawTransport = if (Build.VERSION.SDK_INT >= 29) {
+                    (cm?.getNetworkCapabilities(cm.activeNetwork)?.transportInfo as? WifiInfo)?.ssid
+                } else null
+                val rawLegacy = runCatching { wm?.connectionInfo?.ssid }.getOrNull()
+                val raw = listOf(rawTransport, rawLegacy)
+                    .firstOrNull { !it.isNullOrBlank() && !it.contains("<unknown", ignoreCase = true) }
+                if (raw.isNullOrBlank()) "" else raw.trim('"')
+            }.getOrDefault("")
+            runCatching {
+                val lm = context.getSystemService(LocationManager::class.java)
+                var best: android.location.Location? = null
+                if (lm != null) {
+                    for (p in lm.getProviders(true)) {
+                        val loc = runCatching { lm.getLastKnownLocation(p) }.getOrNull() ?: continue
+                        if (best == null || loc.time > best.time) best = loc
+                    }
+                }
+                if (best != null && best.latitude in -90.0..90.0 && best.longitude in -180.0..180.0) {
+                    lat = best.latitude
+                    lon = best.longitude
+                }
+            }
+        }
+        val ext = Extended(now, ssid, lat, lon)
+        extendedCache = ext
+        return DeviceContext(
+            now = now, screenOn = screenOn, charging = charging, headphones = headphones, network = network,
+            wifiSsid = ssid, audioDeviceName = audioNames.joinToString(" | "),
+            latitude = lat, longitude = lon,
+        )
+    }
+
+    /**
+     * Fast snapshot for the listener. Extended signals (Wi-Fi name + location) are cached for 20 s so the
+     * latency-critical cancel path never pays for a location/Wi-Fi lookup on every notification.
+     */
+    fun read(context: Context, now: Long): DeviceContext {
+        val power = context.getSystemService(PowerManager::class.java)
+        val screenOn = runCatching { power?.isInteractive ?: true }.getOrDefault(true)
+        val charging = runCatching { context.getSystemService(BatteryManager::class.java)?.isCharging ?: false }.getOrDefault(false)
+        var headphones = false
+        val audioNames = mutableListOf<String>()
+        runCatching {
+            val am = context.getSystemService(AudioManager::class.java) ?: return@runCatching
+            val outputs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            for (device in outputs) {
+                val headset = device.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                    device.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                    device.type == AudioDeviceInfo.TYPE_USB_HEADSET ||
+                    device.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                    device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                    device.type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                    device.type == AudioDeviceInfo.TYPE_BLE_SPEAKER
+                if (headset) headphones = true
+                if (device.type in setOf(
+                        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                        AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER,
+                        AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                        AudioDeviceInfo.TYPE_USB_HEADSET
+                    )
+                ) {
+                    val prod = device.productName?.toString()?.trim().orEmpty()
+                    if (prod.isNotBlank() && prod !in audioNames) audioNames += prod
+                }
+            }
+        }
+        val network = runCatching {
+            val cm = context.getSystemService(ConnectivityManager::class.java)
+            val active = cm?.activeNetwork ?: return@runCatching NetworkCondition.OFFLINE
+            val caps = cm.getNetworkCapabilities(active) ?: return@runCatching NetworkCondition.OTHER
+            when {
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> NetworkCondition.WIFI
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> NetworkCondition.CELLULAR
+                else -> NetworkCondition.OTHER
+            }
+        }.getOrDefault(NetworkCondition.OTHER)
+        val cached = extendedCache
+        val ext = if (cached != null && now - cached.at in 0..20_000L) cached else {
+            if (hasLocationPermission(context)) {
+                runCatching { readExtendedNow(context, now) }.getOrNull()?.let {
+                    Extended(now, it.wifiSsid, it.latitude, it.longitude)
+                } ?: Extended(now, "", null, null)
+            } else Extended(now, "", null, null)
+        }
+        return DeviceContext(
+            now = now, screenOn = screenOn, charging = charging, headphones = headphones, network = network,
+            wifiSsid = ext.wifiSsid, audioDeviceName = audioNames.joinToString(" | "),
+            latitude = ext.latitude, longitude = ext.longitude,
+        )
     }
 }
 
@@ -100,7 +231,11 @@ object AlarmScheduler {
             return
         }
         val next = pending.minOf { it.releaseAt }
-        val trigger = if (next <= now) now + RETRY_DELAY_MS else next
+        val trigger = when {
+            app.prefs.isPaused(now) -> maxOf(next, app.prefs.pauseUntil + 1_000L)
+            next <= now -> now + RETRY_DELAY_MS
+            else -> next
+        }
         setAlarm(context, trigger, ACTION_FLUSH_DIGESTS, REQ_DIGEST)
     }
 
@@ -112,7 +247,11 @@ object AlarmScheduler {
             return
         }
         val next = active.minOf { it.nextAt }
-        val trigger = if (next <= now) now + 30_000L else next
+        val trigger = when {
+            app.prefs.isPaused(now) -> maxOf(next, app.prefs.pauseUntil + 1_000L)
+            next <= now -> now + 30_000L
+            else -> next
+        }
         setAlarm(context, trigger, ACTION_REMINDER_TICK, REQ_REMINDER)
     }
 
@@ -155,6 +294,11 @@ object DigestManager {
      * Caller must be on a background thread.
      */
     fun flushDue(app: HushApp, now: Long = System.currentTimeMillis(), onlyId: String? = null, releaseAll: Boolean = false): Int {
+        // While paused, scheduled digests wait and are rescheduled for pause end (unless explicitly released).
+        if (onlyId == null && app.prefs.isPaused(now)) {
+            runCatching { AlarmScheduler.scheduleNextDigest(app, now) }
+            return 0
+        }
         val list: List<DigestRecord> = when {
             onlyId != null -> listOfNotNull(app.db.getDigest(onlyId))
             releaseAll -> app.db.getPendingDigests()
@@ -223,6 +367,12 @@ object ReminderManager {
 
     /** Re-alerts all due reminders. Caller must be on a background thread. */
     fun fireDue(app: HushApp, now: Long = System.currentTimeMillis()): Int {
+        if (app.prefs.isPaused(now)) {
+            val resumeAt = app.prefs.pauseUntil + 5_000L
+            for (r in app.db.getDueReminders(now)) app.db.updateReminderNext(r.eventId, resumeAt)
+            runCatching { AlarmScheduler.scheduleNextReminder(app, now) }
+            return 0
+        }
         val due = app.db.getDueReminders(now)
         var fired = 0
         for (r in due) {

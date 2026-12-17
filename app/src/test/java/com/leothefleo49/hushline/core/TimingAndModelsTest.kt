@@ -80,13 +80,17 @@ class TimingAndModelsTest {
                 minHuman = 0.6f,
                 minTransactional = 0.8f,
                 time = TimeCondition(enabled = true, startMinute = 22 * 60 + 30, endMinute = 6 * 60 + 15, daysMask = 0x3E),
-                device = DeviceCondition(screenOn = Tri.YES, charging = Tri.NO, headphones = Tri.YES, network = NetworkCondition.CELLULAR),
+                device = DeviceCondition(
+                    screenOn = Tri.YES, charging = Tri.NO, headphones = Tri.YES, network = NetworkCondition.CELLULAR,
+                    wifiSsid = "HomeNet", audioDeviceName = "Buds", latitude = 40.7128, longitude = -74.0060, radiusMeters = 350,
+                ),
             ),
             action = RuleAction(type = ActionType.DIGEST, minutes = 0, mirror = true, redactTitle = true, urgentBreakthrough = true, alertSound = "chime"),
             createdAt = 111L,
             updatedAt = 222L,
             triggerCount = 7L,
             lastTriggeredAt = 333L,
+            priority = 17,
         )
         val json = rule.toJson()
         val parsed = ruleFromJson(JSONObject(json.toString()))
@@ -97,7 +101,45 @@ class TimingAndModelsTest {
         assertEquals(0.35f, parsed.conditions.maxPromo!!, 0.0001f)
         assertEquals(0x3E, parsed.conditions.time!!.daysMask)
         assertEquals(NetworkCondition.CELLULAR, parsed.conditions.device.network)
+        assertEquals("HomeNet", parsed.conditions.device.wifiSsid)
+        assertEquals("Buds", parsed.conditions.device.audioDeviceName)
+        assertEquals(40.7128, parsed.conditions.device.latitude!!, 0.00001)
+        assertEquals(-74.0060, parsed.conditions.device.longitude!!, 0.00001)
+        assertEquals(350, parsed.conditions.device.radiusMeters)
         assertEquals("chime", parsed.action.alertSound)
+        assertEquals(17, parsed.priority)
+    }
+
+    @Test
+    fun autoReplyAndCustomSoundJsonRoundTrip() {
+        val replyRule = Rule(name = "Driving reply", conditions = ConditionSet(packages = listOf("com.whatsapp")), action = RuleAction(type = ActionType.AUTO_REPLY, replyText = "I'm driving — talk soon!"))
+        val parsedReply = ruleFromJson(JSONObject(replyRule.toJson().toString()))
+        assertEquals(ActionType.AUTO_REPLY, parsedReply.action.type)
+        assertEquals("I'm driving — talk soon!", parsedReply.action.replyText)
+
+        val custom = "custom:content://media/internal/audio/media/42"
+        val soundRule = Rule(name = "Custom siren", conditions = ConditionSet(packages = listOf("com.bank")), action = RuleAction(type = ActionType.ALERT, alertSound = custom, replyText = "ignored for alert"))
+        val parsedSound = ruleFromJson(JSONObject(soundRule.toJson().toString()))
+        assertEquals(ActionType.ALERT, parsedSound.action.type)
+        assertEquals(custom, parsedSound.action.alertSound)
+        assertTrue(RuleDescriber.actionLine(soundRule).contains("custom sound"))
+
+        // Garbage sound values still fall back safely, and legacy JSON without new fields keeps defaults.
+        val legacy = JSONObject("""{"name":"Legacy","conditions":{"packages":["com.a"]},"action":{"type":"REMIND","minutes":5,"alertSound":"bogus"}}""")
+        val parsedLegacy = ruleFromJson(legacy)
+        assertEquals("alarm", parsedLegacy.action.alertSound)
+        assertEquals("", parsedLegacy.action.replyText)
+        assertEquals(0, parsedLegacy.priority)
+        assertFalse(parsedLegacy.conditions.device.hasLocation)
+        assertFalse(parsedLegacy.conditions.device.isActive)
+    }
+
+    @Test
+    fun deviceConditionIsActiveForNewSignals() {
+        assertTrue(DeviceCondition(wifiSsid = "Home").isActive)
+        assertTrue(DeviceCondition(audioDeviceName = "Buds").isActive)
+        assertTrue(DeviceCondition(latitude = 1.0, longitude = 2.0).isActive)
+        assertFalse(DeviceCondition(latitude = 1.0, longitude = null).hasLocation)
     }
 
     @Test

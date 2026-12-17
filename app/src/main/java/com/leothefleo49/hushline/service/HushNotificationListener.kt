@@ -20,14 +20,17 @@ import com.leothefleo49.hushline.core.LogEvent
 import com.leothefleo49.hushline.core.MirrorMode
 import com.leothefleo49.hushline.core.NotificationAnalysis
 import com.leothefleo49.hushline.core.NotificationParser
+import com.leothefleo49.hushline.core.NotificationReply
 import com.leothefleo49.hushline.core.NotificationSnapshot
 import com.leothefleo49.hushline.core.Outcomes
 import com.leothefleo49.hushline.core.PlannedAction
+import com.leothefleo49.hushline.core.ReplyTarget
 import com.leothefleo49.hushline.core.Rule
 import com.leothefleo49.hushline.core.RuleEngine
 import com.leothefleo49.hushline.core.TimingPolicy
 import com.leothefleo49.hushline.core.TimingVerdict
 import com.leothefleo49.hushline.core.UserActions
+import com.leothefleo49.hushline.core.VipGate
 import java.util.Calendar
 import java.util.concurrent.ConcurrentHashMap
 
@@ -141,21 +144,41 @@ class HushNotificationListener : NotificationListenerService() {
             a.prefs.saveCooldown(k, at)
         }.also { cooldownTracker = it }
         val rules = a.ruleStore.rules
-        val evalRules = if (resurfaced) rules.filter { it.action.type != ActionType.SNOOZE } else rules
-        var planned: PlannedAction = RuleEngine.evaluate(snapshot, analysis, evalRules, deviceCtx, callbackStart, tracker)
-
-        if (planned is PlannedAction.Allow && planned.decision == Decisions.ALLOWED) {
-            if (resurfaced) {
-                planned = PlannedAction.Allow(
-                    decision = Decisions.RESUMED,
-                    detail = "Snoozed notification returned at ${com.leothefleo49.hushline.core.Format.clock(callbackStart)}",
-                )
+        val pausedUntil = a.prefs.pauseUntil
+        val paused = pausedUntil > callbackStart
+        val vipMatch = if (a.prefs.vipEnabled) VipGate.match(snapshot, a.prefs.vipTerms()) else null
+        val resumedDetail = "Snoozed notification returned at ${com.leothefleo49.hushline.core.Format.clock(callbackStart)}"
+        var planned: PlannedAction
+        if (paused) {
+            planned = if (resurfaced) {
+                PlannedAction.Allow(Decisions.RESUMED, resumedDetail)
             } else {
-                val auto = RuleEngine.evaluateAutopilot(
-                    snapshot, analysis, a.prefs.autopilotEnabled,
-                    AutopilotLevels.threshold(a.prefs.autopilotLevel), screenOn,
+                PlannedAction.Allow(Decisions.ALLOWED, "Hushline paused until ${com.leothefleo49.hushline.core.Format.clock(pausedUntil)} — rules skipped")
+            }
+        } else {
+            val evalRules = if (resurfaced) rules.filter { it.action.type != ActionType.SNOOZE } else rules
+            planned = RuleEngine.evaluate(snapshot, analysis, evalRules, deviceCtx, callbackStart, tracker)
+            if (planned is PlannedAction.Allow && planned.decision == Decisions.ALLOWED) {
+                if (resurfaced) {
+                    planned = PlannedAction.Allow(Decisions.RESUMED, resumedDetail)
+                } else if (vipMatch == null) {
+                    val auto = RuleEngine.evaluateAutopilot(
+                        snapshot, analysis, a.prefs.autopilotEnabled,
+                        AutopilotLevels.threshold(a.prefs.autopilotLevel), screenOn,
+                    )
+                    if (auto != null) planned = auto
+                } else {
+                    planned = PlannedAction.Allow(Decisions.ALLOWED, "VIP pass · matched “$vipMatch”")
+                }
+            }
+            val current = planned
+            if (vipMatch != null && current is PlannedAction.Suppress) {
+                planned = PlannedAction.Allow(
+                    decision = Decisions.BREAKTHROUGH,
+                    detail = "VIP breakthrough · matched “$vipMatch” · rule \"${current.ruleName}\" stepped aside",
+                    ruleId = current.ruleId,
+                    ruleName = current.ruleName,
                 )
-                if (auto != null) planned = auto
             }
         }
 
@@ -168,6 +191,7 @@ class HushNotificationListener : NotificationListenerService() {
             ?.let { id -> rules.firstOrNull { it.id == id } }
             ?: (planned as? PlannedAction.Alert)?.ruleId?.let { id -> rules.firstOrNull { it.id == id } }
             ?: (planned as? PlannedAction.ExtractOtp)?.ruleId?.let { id -> rules.firstOrNull { it.id == id } }
+            ?: (planned as? PlannedAction.Reply)?.ruleId?.let { id -> rules.firstOrNull { it.id == id } }
             ?: (planned as? PlannedAction.Allow)?.ruleId?.let { id -> rules.firstOrNull { it.id == id } }
 
         // Compose the initial decision/outcome.
@@ -182,6 +206,7 @@ class HushNotificationListener : NotificationListenerService() {
         var alertSound = "alarm"
         var alertRemind = false
         var alertInterval = 0
+        var replyText = ""
         when (val p = planned) {
             is PlannedAction.Allow -> {
                 decision = p.decision
@@ -220,6 +245,14 @@ class HushNotificationListener : NotificationListenerService() {
                 ruleName = p.ruleName
                 initialOutcome = if (analysis.otpCode != null) Outcomes.EXTRACTED else Outcomes.NO_CODE
                 detail = if (analysis.otpCode != null) "Code extracted into a silent tap-to-copy card" else "Rule matched, but no verification code was found"
+            }
+            is PlannedAction.Reply -> {
+                decision = Decisions.REPLIED
+                ruleId = p.ruleId
+                ruleName = p.ruleName
+                initialOutcome = Outcomes.REQUESTED
+                detail = "Sending quick reply: “${p.text.take(120)}”"
+                replyText = p.text
             }
         }
 
@@ -303,6 +336,10 @@ class HushNotificationListener : NotificationListenerService() {
         )
 
         val contentIntent: PendingIntent? = sbn.notification.contentIntent
+        val replyTarget: ReplyTarget? = if (planned is PlannedAction.Reply) {
+            runCatching { NotificationReply.findTarget(sbn.notification) }.getOrNull()
+        } else null
+        val capturedReplyText = replyText
         val capturedSnapshot = snapshot
         val capturedAnalysis = analysis
         val capturedProfile = profile
@@ -344,6 +381,8 @@ class HushNotificationListener : NotificationListenerService() {
                     initialVerdict = capturedVerdict,
                     resurfacedKey = if (capturedResurfaced) key else null,
                     resurfacedAt = callbackStart,
+                    replyTarget = replyTarget,
+                    replyText = capturedReplyText,
                 )
             }
             ChangeBus.notifyChanged()
@@ -372,6 +411,8 @@ class HushNotificationListener : NotificationListenerService() {
         initialVerdict: TimingVerdict,
         resurfacedKey: String?,
         resurfacedAt: Long,
+        replyTarget: ReplyTarget?,
+        replyText: String,
     ) {
         runCatching { app.prefs.recordInference(analysis.inferenceNanos) }
         if (resurfacedKey != null) {
@@ -474,6 +515,28 @@ class HushNotificationListener : NotificationListenerService() {
                         app.db.updateEvent(eventId, ContentValues().apply {
                             put("outcome", Outcomes.FAILED)
                             put("detail", "Code was found but the silent card could not be posted (notifications disabled or blocked)")
+                        })
+                    }
+                }
+            }
+            is PlannedAction.Reply -> {
+                val target = replyTarget
+                if (target == null) {
+                    app.db.updateEvent(eventId, ContentValues().apply {
+                        put("outcome", Outcomes.FAILED)
+                        put("detail", "No direct-reply action found on this notification (nothing was sent)")
+                    })
+                } else {
+                    val sent = NotificationReply.send(app, target, replyText)
+                    if (sent.isSuccess) {
+                        app.db.updateEvent(eventId, ContentValues().apply {
+                            put("outcome", Outcomes.SENT)
+                            put("detail", "Quick reply sent via “${target.actionTitle.ifBlank { "Reply" }}”: “${replyText.take(160)}”")
+                        })
+                    } else {
+                        app.db.updateEvent(eventId, ContentValues().apply {
+                            put("outcome", Outcomes.FAILED)
+                            put("detail", "Direct reply failed: ${sent.exceptionOrNull()?.message ?: "unknown error"}")
                         })
                     }
                 }

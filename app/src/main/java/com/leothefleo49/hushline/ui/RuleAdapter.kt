@@ -3,6 +3,7 @@ package com.leothefleo49.hushline.ui
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageButton
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.materialswitch.MaterialSwitch
@@ -18,6 +19,8 @@ class RuleAdapter(
     private val onToggle: (Rule, Boolean) -> Unit,
     private val onDuplicate: (Rule) -> Unit,
     private val onDelete: (Rule) -> Unit,
+    private val onMoveUp: (Rule) -> Unit,
+    private val onMoveDown: (Rule) -> Unit,
 ) : RecyclerView.Adapter<RuleAdapter.VH>() {
     private val items = mutableListOf<Rule>()
 
@@ -64,5 +67,13 @@ class RuleAdapter(
         holder.itemView.setOnClickListener { onClick(rule) }
         holder.itemView.findViewById<View>(R.id.btn_rule_duplicate).setOnClickListener { onDuplicate(rule) }
         holder.itemView.findViewById<View>(R.id.btn_rule_delete).setOnClickListener { onDelete(rule) }
+        val up = holder.itemView.findViewById<ImageButton>(R.id.btn_rule_up)
+        val down = holder.itemView.findViewById<ImageButton>(R.id.btn_rule_down)
+        up.isEnabled = position > 0
+        up.alpha = if (position > 0) 1f else 0.25f
+        down.isEnabled = position < items.lastIndex
+        down.alpha = if (position < items.lastIndex) 1f else 0.25f
+        up.setOnClickListener { if (position > 0) onMoveUp(rule) }
+        down.setOnClickListener { if (position < items.lastIndex) onMoveDown(rule) }
     }
 }

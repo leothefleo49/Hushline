@@ -13,7 +13,14 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Optional, requested only when you add a Wi-Fi name or location condition in a rule. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES"
+        android:usesPermissionFlags="neverForLocation"
+        tools:ignore="NearbyWifiDevices" />
     <!-- Optional, privileged on Android 15+: power users may grant this app-op via ADB to read OTP text
          that Android otherwise redacts for third-party notification listeners. Never granted at install. -->
     <uses-permission android:name="android.permission.RECEIVE_SENSITIVE_NOTIFICATIONS"

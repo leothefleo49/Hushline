@@ -16,13 +16,16 @@ HushNotificationListener.onNotificationPosted (main thread)
      - Metadata calibration
      - Hybrid 23-type / group-chat classifier
      - Habit-aware PersonalRanker
-  4. RuleEngine.evaluate (volatile in-memory rules) + CooldownTracker
+  4. If Pause is active: allow untouched and skip rules/Autopilot (logs paused detail)
+     Else RuleEngine.evaluate (volatile in-memory rules) + CooldownTracker
      - else Autopilot (opt-in)
+     - VIP list can turn any suppression into Breakthrough
   5. Latency-critical binder call: cancelNotification / snoozeNotification
   6. Enqueue processPosted on single IO executor
         │
         ├─ insert LogEvent (SQLite) + capture event id
-        ├─ post mirror / digest entry / OTP card / alert / reminder
+        ├─ post mirror / digest entry / OTP card / custom-sound alert / reminder
+        ├─ send direct reply through source RemoteInput (AUTO_REPLY)
         ├─ update rule trigger counts, habit "shown"
         ├─ schedule confirmation check (+220 ms, retry once at +320 ms)
         └─ ChangeBus.notifyChanged()
@@ -32,7 +35,12 @@ Nothing touches SQLite before the cancel/snooze binder call. That matters becaus
 
 ### Why rules are in memory
 
-`RuleStore` loads all rules from SQLite at process start into a `@Volatile List<Rule>`. UI saves/deletes go through `RuleStore`, refresh the list, and fire `ChangeBus`. The listener reads the volatile list synchronously with zero DB latency. On listener reconnect, rules are refreshed again.
+`RuleStore` loads all rules from SQLite at process start into a `@Volatile List<Rule>`, ordered by `priority ASC, id ASC`. UI saves/deletes go through `RuleStore`, refresh the list, and fire `ChangeBus`. The listener reads the volatile list synchronously with zero DB latency. On listener reconnect, rules are refreshed again.
+
+- **Priority reordering:** `RuleStore.move(ruleId, up)` swaps neighboring rules by renumbering all priorities 1..N; the Rules screen's ↑/↓ buttons call it. New rules get `max(priority)+1`. Schema version 2 added the `priority` column (migration sets existing priorities to `id`).
+- **Rule import:** Settings uses Android's `OpenDocument` picker, reads rules JSON on the IO executor, parses with `EventExporter.parseRulesJson`, asks for confirmation using the themed Activity context, then `RuleStore.importRules` appends rules at the end with ids/trigger counts reset and enabled state preserved.
+- **Global Pause:** `Prefs.pauseUntil` (epoch ms) is checked at the start of rule evaluation. While paused, explicit rules, cooldown tracking and Autopilot are skipped and the event logs a paused detail. `AlarmScheduler` shifts pending digest/reminder alarms to `pauseUntil + 1 s`; `DigestManager.flushDue` and `ReminderManager.fireDue` defer due items while paused. Resuming from Today flushes overdue items immediately.
+- **VIP breakthrough:** `Prefs.vipEnabled` + comma-separated `vipTerms`. `VipGate.match(snapshot, terms)` checks title, sender, conversation title, senders, body and subtext case-insensitively. If matched while enabled, any `Suppress` plan (rules or Autopilot) becomes `BREAKTHROUGH` with a detail naming the matched term and the rule that stepped aside; Autopilot is skipped for VIP passes.
 
 ### Confirmation & removal correlation
 
@@ -78,8 +86,17 @@ Nothing touches SQLite before the cancel/snooze binder call. That matters becaus
 | `hush_alert_alarm` | HIGH | Custom alert/reminder with alarm sound + vibration |
 | `hush_alert_chime` | HIGH | Custom alert/reminder with notification chime + vibration |
 | `hush_alert_silent` | HIGH | Silent heads-up alert |
+| `hush_alert_custom_<hash>` | HIGH | Created on demand for a rule's `custom:<uri>` sound; uses the ringtone picker URI with USAGE_ALARM and vibration |
 
 All channels use `VISIBILITY_PRIVATE` on the lock screen. Original notification `PendingIntent`s are cached in-memory (`ContentIntentCache`, LRU 40); if unavailable (e.g. after process death), "Open" launches the source app's launcher intent or falls back to the Hushline audit detail screen. Action handling lives in `HushActionReceiver`, which uses `goAsync()` for DB/habit work. `CopyCodeActivity` is an invisible, non-exported activity launched by the code card to set the clipboard while Hushline has window focus.
+
+### Auto-reply (RemoteInput)
+
+`NotificationReply.findTarget(notification)` scans the source notification's actions for a free-form `RemoteInput` with a `resultKey` and action `PendingIntent`, preferring an action titled "Reply". The target is captured synchronously (no binder call) and, after the event is inserted, `NotificationReply.send` builds a result `Bundle`, calls `RemoteInput.addResultsToIntent`, and invokes the source `PendingIntent.send(context, 0, fillIn)`. Success logs `REPLIED/SENT`; a missing target or exception logs `REPLIED/FAILED` with the reason. No SMS permission or background Activity launch is involved, and the original notification is untouched. The test fixture includes a real mutable RemoteInput reply action and a `ReplyReceiver` that logs received replies for verification.
+
+### Extended device context
+
+`DeviceContextProvider.read` builds the fast context (screen, charging, audio output types/names, network type) on each notification. Connected audio product names come from `AudioManager.getDevices(GET_DEVICES_OUTPUTS)` for headset/Bluetooth/USB outputs. Wi-Fi SSID and last known location require location permission (plus `NEARBY_WIFI_DEVICES` on Android 13+); they are refreshed through `readExtendedNow` and cached for 20 s (`extendedCache`) so the latency-critical listener does not pay for a location/Wi-Fi lookup on every post. SSID lookup tries `NetworkCapabilities.transportInfo` (API 29+) and falls back to `WifiManager.connectionInfo`. Location reads the newest last-known fix across enabled providers. Rules compare SSID case-insensitively, audio device by case-insensitive substring, and location by Haversine distance ≤ radius. The rule editor's *Use current* buttons call `readExtendedNow` directly and request runtime location/nearby-Wi-Fi permissions only when needed.
 
 ### Exact vs inexact timing
 
@@ -87,9 +104,9 @@ All channels use `VISIBILITY_PRIVATE` on the lock screen. Original notification 
 
 ## Data storage
 
-`HushDatabase` (SQLiteOpenHelper, version 1) owns five tables:
+`HushDatabase` (SQLiteOpenHelper, version 2) owns five tables:
 
-- **rules** — name, enabled, `conditions_json`, `action_json`, timestamps, trigger count, last triggered.
+- **rules** — name, enabled, `conditions_json`, `action_json`, timestamps, trigger count, last triggered, and `priority` (added in v2; existing rules migrated to `priority = id`).
 - **events** — 52 columns covering notification snapshot, alert profile, neural scores, decision/outcome, confirmation/timing, snooze, batch, removal, follow-up, feedback, detail, restored (the exports flatten these into 59 JSON fields / 57 CSV columns with derived labels). Indexed on `logged_at`, `pkg`, `notif_key`, `decision`, `batch_id`, `rule_id`.
 - **digests** — id, rule, release time, status, released time.
 - **reminders** — event, notification key, package, alert ID, title/text, interval, next time, active, sound, rule name.
@@ -112,14 +129,18 @@ Retention: `HushApp.runRetentionIfDue()` runs at most once per hour and purges e
 4. **Type classifier** (NotificationClassifier): 23 types in deliberate precedence; `SENSITIVE` redaction first, then missed call/call/OTP/alarm, declared/neural promo, MessagingStyle → message/group, social engagement, calendar, reminder, delivery, travel, security, health, transaction, news, promo, navigation, media, download, email, `msg` category, known chat packages, system, remote input, neural fallback.
 5. **Group-chat detection**: explicit `EXTRA_IS_GROUP_CONVERSATION`, multiple distinct senders, or `Sender:` prefix inside a chat context (MessagingStyle, chat package, or `msg` category). Bundle summaries (`FLAG_GROUP_SUMMARY`) are skipped before logging.
 6. **OTP extraction**: numeric 4–8 digits (and `NNN-NNN`) with code/verification wording unless promo wording is present; alphanumeric codes only with strong verification wording, after stripping URLs/emails, and never from coupon/promo phrases. Codes are never stored in the log.
+7. **Reply actions**: `NotificationReply` extracts free-form RemoteInput actions for the 11th action type (`AUTO_REPLY`), logging `SENT` or `FAILED` with a reason.
 
 ## Rule engine
 
 - Conditions are ANDed across groups; keywords within the include list are ANY or ALL per `keywordMode`; excludes are ORed.
 - Time windows use local time; crossing-midnight windows attribute post-midnight minutes to the previous day for day-mask checks. `nextWindowEnd` scans up to 8 days to find a boundary whose preceding minute is inside an active window.
 - Cooldowns are keyed by rule + package + conversation scope (group chat title, or messaging sender/title); marked synchronously before IO persistence; persisted in SharedPreferences.
-- First enabled, matching rule wins. An `Allow` breakthrough or `COOLDOWN_STARTED` still increments the rule's trigger count.
-- Autopilot runs only when no rule matched and resurfaced snoozes bypass it. Guardrails: skip ongoing, CALL, MISSED_CALL, ALARM, OTP, SECURITY, HEALTH; skip high urgency / urgent wording / direct `@` mentions; skip strong human messages; stricter while screen is on (threshold × 0.85).
+- Rules are evaluated in stored priority order; the first enabled, matching rule wins. An `Allow` breakthrough or `COOLDOWN_STARTED` still increments the rule's trigger count.
+- Autopilot runs only when no rule matched and resurfaced snoozes bypass it. Guardrails: skip ongoing, CALL, MISSED_CALL, ALARM, OTP, SECURITY, HEALTH; skip high urgency / urgent wording / direct `@` mentions; skip strong human messages; stricter while screen is on (threshold × 0.85). VIP passes skip Autopilot entirely.
+- Extended device conditions (`wifiSsid`, `audioDeviceName`, location radius) are ANDed with the rest of the condition set and fail safely when a signal is unavailable.
+- Custom alert sounds: `RuleAction.alertSound` is `"alarm"`, `"chime"`, `"silent"`, or `"custom:<uri>"`; `MirrorPoster.channelForSound` lazily creates/reuses a HIGH channel keyed by URI hash. `ReminderRecord` persists the full sound string so repeated reminders reuse the same custom channel.
+- Action labels: `Decisions.REPLIED` / `Outcomes.SENT` are included in log chips and exports; `AUTO_REPLY` rules are not suppression actions and never affect cancel timing verdicts.
 
 ## Extension points
 

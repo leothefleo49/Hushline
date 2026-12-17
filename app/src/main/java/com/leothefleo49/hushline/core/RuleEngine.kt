@@ -147,6 +147,7 @@ object RuleEngine {
                     remind = true, intervalMinutes = action.minutes.coerceIn(1, 1440), sound = action.alertSound,
                     ruleId = rule.id, ruleName = rule.name,
                 )
+                ActionType.AUTO_REPLY -> return PlannedAction.Reply(action.replyText.trim(), rule.id, rule.name)
                 ActionType.EXTRACT_OTP -> return PlannedAction.ExtractOtp(rule.id, rule.name)
             }
         }
@@ -256,8 +257,30 @@ object RuleEngine {
         if (d.charging != Tri.ANY && (d.charging == Tri.YES) != ctx.charging) return false
         if (d.headphones != Tri.ANY && (d.headphones == Tri.YES) != ctx.headphones) return false
         if (d.network != NetworkCondition.ANY && d.network != ctx.network) return false
+        if (d.wifiSsid.isNotBlank() && !ctx.wifiSsid.equals(d.wifiSsid.trim(), ignoreCase = true)) return false
+        if (d.audioDeviceName.isNotBlank()) {
+            val wanted = d.audioDeviceName.trim().lowercase(Locale.ROOT)
+            if (!ctx.audioDeviceName.lowercase(Locale.ROOT).contains(wanted)) return false
+        }
+        if (d.hasLocation) {
+            val lat = ctx.latitude ?: return false
+            val lon = ctx.longitude ?: return false
+            if (haversineMeters(lat, lon, d.latitude!!, d.longitude!!) > d.radiusMeters.coerceAtLeast(10)) return false
+        }
 
         return true
+    }
+
+    /** Great-circle distance in meters between two WGS84 coordinates. */
+    fun haversineMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val r = 6_371_000.0
+        val p1 = Math.toRadians(lat1)
+        val p2 = Math.toRadians(lat2)
+        val dp = Math.toRadians(lat2 - lat1)
+        val dl = Math.toRadians(lon2 - lon1)
+        val a = kotlin.math.sin(dp / 2) * kotlin.math.sin(dp / 2) +
+            kotlin.math.cos(p1) * kotlin.math.cos(p2) * kotlin.math.sin(dl / 2) * kotlin.math.sin(dl / 2)
+        return 2 * r * kotlin.math.asin(kotlin.math.min(1.0, kotlin.math.sqrt(a)))
     }
 
     /** When a compress-and-batch rule should release its digest. 0 minutes means "when the schedule window ends". */
@@ -294,7 +317,27 @@ object AutopilotLevels {
     }
 }
 
+/** VIP senders/words that always bypass suppression when the global VIP switch is on. */
+object VipGate {
+    fun match(snapshot: NotificationSnapshot, vipTerms: List<String>): String? {
+        if (vipTerms.isEmpty()) return null
+        val haystack = listOf(
+            snapshot.title, snapshot.sender, snapshot.conversationTitle.orEmpty(),
+            snapshot.senders.joinToString(" "), snapshot.body, snapshot.subText.orEmpty(),
+        ).joinToString("\n").lowercase(Locale.ROOT)
+        return vipTerms.firstOrNull { it.isNotBlank() && haystack.contains(it.trim().lowercase(Locale.ROOT)) }
+    }
+}
+
 object RuleDescriber {
+    fun soundLabel(sound: String): String = when {
+        sound == "alarm" -> "alarm"
+        sound == "chime" -> "chime"
+        sound == "silent" -> "silent popup"
+        sound.startsWith("custom:") -> "custom sound"
+        else -> sound
+    }
+
     fun actionLine(rule: Rule): String {
         val a = rule.action
         val base = when (a.type) {
@@ -305,8 +348,9 @@ object RuleDescriber {
             ActionType.SNOOZE -> "Snooze for ${Format.durationMinutesLabel(a.minutes)}"
             ActionType.DIGEST -> if (a.minutes == 0) "Compress & batch · release when schedule ends" else "Compress & batch · one digest after ${Format.durationMinutesLabel(a.minutes)}"
             ActionType.COOLDOWN -> "Cooldown ${Format.durationMinutesLabel(a.minutes)} · repeats go to ${if (a.mirror) "silent copies" else "history"}"
-            ActionType.ALERT -> "Custom alert · ${a.alertSound} sound"
-            ActionType.REMIND -> "Remind every ${Format.durationMinutesLabel(a.minutes)} · ${a.alertSound}"
+            ActionType.ALERT -> "Custom alert · ${soundLabel(a.alertSound)}"
+            ActionType.REMIND -> "Remind every ${Format.durationMinutesLabel(a.minutes)} · ${soundLabel(a.alertSound)}"
+            ActionType.AUTO_REPLY -> "Auto-reply: “${a.replyText.take(48).ifBlank { "(no reply text)" }}${if (a.replyText.length > 48) "…" else ""}”"
             ActionType.EXTRACT_OTP -> "Extract code as silent tap-to-copy card"
         }
         return if (a.urgentBreakthrough && ActionType.isSuppress(a.type)) "$base · lets urgent through" else base
@@ -345,6 +389,9 @@ object RuleDescriber {
             if (d.charging != Tri.ANY) bits += if (d.charging == Tri.YES) "charging" else "on battery"
             if (d.headphones != Tri.ANY) bits += if (d.headphones == Tri.YES) "headphones" else "no headphones"
             if (d.network != NetworkCondition.ANY) bits += d.network.name.lowercase(Locale.ROOT)
+            if (d.wifiSsid.isNotBlank()) bits += "Wi-Fi “${d.wifiSsid}”"
+            if (d.audioDeviceName.isNotBlank()) bits += "audio device contains “${d.audioDeviceName}”"
+            if (d.hasLocation) bits += "within ${d.radiusMeters}m of ${"%.4f".format(Locale.US, d.latitude)}, ${"%.4f".format(Locale.US, d.longitude)}"
             out += "When " + bits.joinToString(", ")
         }
         if (c.ongoing == OngoingMode.ONLY) out += "Ongoing notifications only"

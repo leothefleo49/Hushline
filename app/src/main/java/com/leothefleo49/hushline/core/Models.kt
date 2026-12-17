@@ -59,6 +59,7 @@ object Decisions {
     const val OTP_EXTRACTED = "OTP_EXTRACTED"
     const val AUTOPILOT = "AUTOPILOT"
     const val RESTORED = "RESTORED"
+    const val REPLIED = "REPLIED"
 
     fun label(decision: String): String = when (decision) {
         ALLOWED -> "Allowed"
@@ -77,6 +78,7 @@ object Decisions {
         OTP_EXTRACTED -> "Code extracted"
         AUTOPILOT -> "Autopilot"
         RESTORED -> "Restored"
+        REPLIED -> "Auto-replied"
         else -> decision
     }
 
@@ -103,6 +105,7 @@ object Outcomes {
     const val ACTIVE = "ACTIVE"
     const val STOPPED = "STOPPED"
     const val RESURFACED = "RESURFACED"
+    const val SENT = "SENT"
 
     fun label(outcome: String, decision: String = ""): String = when (outcome) {
         VISIBLE -> if (decision == Decisions.BREAKTHROUGH) "Delivered urgently" else "Delivered"
@@ -122,6 +125,7 @@ object Outcomes {
         ACTIVE -> "Reminder active"
         STOPPED -> "Stopped"
         RESURFACED -> "Returned after snooze"
+        SENT -> "Reply sent"
         else -> outcome
     }
 }
@@ -303,6 +307,7 @@ enum class ActionType(val label: String, val blurb: String) {
     COOLDOWN("Cooldown", "Let the first one alert, suppress repeats for a while."),
     ALERT("Custom alert", "Play a high-priority Hushline alert with sound/vibration."),
     REMIND("Remind me", "Repeat a high-priority alert until opened or dismissed."),
+    AUTO_REPLY("Auto-reply", "Send a quick reply through the notification's own direct-reply action."),
     EXTRACT_OTP("Extract code", "Pull out the verification code as a silent, tap-to-copy card.");
 
     companion object {
@@ -337,9 +342,17 @@ data class DeviceCondition(
     val charging: Tri = Tri.ANY,
     val headphones: Tri = Tri.ANY,
     val network: NetworkCondition = NetworkCondition.ANY,
+    val wifiSsid: String = "",
+    val audioDeviceName: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val radiusMeters: Int = 200,
 ) {
+    val hasLocation: Boolean get() = latitude != null && longitude != null
+
     val isActive: Boolean
-        get() = screenOn != Tri.ANY || charging != Tri.ANY || headphones != Tri.ANY || network != NetworkCondition.ANY
+        get() = screenOn != Tri.ANY || charging != Tri.ANY || headphones != Tri.ANY ||
+            network != NetworkCondition.ANY || wifiSsid.isNotBlank() || audioDeviceName.isNotBlank() || hasLocation
 }
 
 data class ConditionSet(
@@ -379,6 +392,7 @@ data class RuleAction(
     val redactTitle: Boolean = false,
     val urgentBreakthrough: Boolean = false,
     val alertSound: String = "alarm",
+    val replyText: String = "",
 )
 
 data class Rule(
@@ -391,6 +405,8 @@ data class Rule(
     val updatedAt: Long = 0L,
     val triggerCount: Long = 0L,
     val lastTriggeredAt: Long = 0L,
+    /** Lower priorities are evaluated first. 0 means "assign next when saved". */
+    val priority: Int = 0,
 )
 
 /** Runtime device snapshot used while evaluating rules. */
@@ -400,6 +416,10 @@ data class DeviceContext(
     val charging: Boolean,
     val headphones: Boolean,
     val network: NetworkCondition,
+    val wifiSsid: String = "",
+    val audioDeviceName: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 ) {
     companion object {
         fun unknown(now: Long) = DeviceContext(now, true, false, false, NetworkCondition.ANY)
@@ -433,6 +453,7 @@ sealed class PlannedAction {
         val detail: String = "",
     ) : PlannedAction()
     data class ExtractOtp(val ruleId: Long?, val ruleName: String) : PlannedAction()
+    data class Reply(val text: String, val ruleId: Long?, val ruleName: String) : PlannedAction()
 }
 
 enum class MirrorMode { NONE, SILENT, REDACT }
@@ -554,6 +575,13 @@ private fun JSONObject.putNullable(key: String, value: Float?) {
 private fun JSONObject.optNullableFloat(key: String): Float? =
     if (!has(key) || isNull(key)) null else getDouble(key).toFloat()
 
+private fun JSONObject.putNullableDouble(key: String, value: Double?) {
+    if (value == null) put(key, JSONObject.NULL) else put(key, value)
+}
+
+private fun JSONObject.optNullableDouble(key: String): Double? =
+    if (!has(key) || isNull(key)) null else getDouble(key)
+
 private fun JSONArray.strings(): List<String> = (0 until length()).mapNotNull { optString(it).takeIf { s -> s.isNotEmpty() } }
 
 fun ConditionSet.toJson(): JSONObject = JSONObject().apply {
@@ -586,6 +614,11 @@ fun ConditionSet.toJson(): JSONObject = JSONObject().apply {
         put("charging", device.charging.name)
         put("headphones", device.headphones.name)
         put("network", device.network.name)
+        put("wifiSsid", device.wifiSsid)
+        put("audioDeviceName", device.audioDeviceName)
+        putNullableDouble("latitude", device.latitude)
+        putNullableDouble("longitude", device.longitude)
+        put("radiusMeters", device.radiusMeters)
     })
 }
 
@@ -623,6 +656,11 @@ fun conditionSetFromJson(o: JSONObject?): ConditionSet {
             charging = runCatching { Tri.valueOf(device?.optString("charging", "ANY") ?: "ANY") }.getOrDefault(Tri.ANY),
             headphones = runCatching { Tri.valueOf(device?.optString("headphones", "ANY") ?: "ANY") }.getOrDefault(Tri.ANY),
             network = runCatching { NetworkCondition.valueOf(device?.optString("network", "ANY") ?: "ANY") }.getOrDefault(NetworkCondition.ANY),
+            wifiSsid = device?.optString("wifiSsid", "")?.take(128) ?: "",
+            audioDeviceName = device?.optString("audioDeviceName", "")?.take(128) ?: "",
+            latitude = device?.optNullableDouble("latitude"),
+            longitude = device?.optNullableDouble("longitude"),
+            radiusMeters = (device?.optInt("radiusMeters", 200) ?: 200).coerceIn(20, 50_000),
         ),
     )
 }
@@ -634,17 +672,25 @@ fun RuleAction.toJson(): JSONObject = JSONObject().apply {
     put("redactTitle", redactTitle)
     put("urgentBreakthrough", urgentBreakthrough)
     put("alertSound", alertSound)
+    put("replyText", replyText)
 }
 
 fun ruleActionFromJson(o: JSONObject?): RuleAction {
     if (o == null) return RuleAction()
+    val rawSound = o.optString("alertSound", "alarm")
+    val sound = when {
+        rawSound in setOf("alarm", "chime", "silent") -> rawSound
+        rawSound.startsWith("custom:") && rawSound.length <= 2048 -> rawSound
+        else -> "alarm"
+    }
     return RuleAction(
         type = ActionType.fromName(o.optString("type", ActionType.MUTE.name)),
         minutes = o.optInt("minutes", 60).coerceIn(0, 10080),
         mirror = o.optBoolean("mirror", false),
         redactTitle = o.optBoolean("redactTitle", false),
         urgentBreakthrough = o.optBoolean("urgentBreakthrough", false),
-        alertSound = o.optString("alertSound", "alarm").takeIf { it in setOf("alarm", "chime", "silent") } ?: "alarm",
+        alertSound = sound,
+        replyText = o.optString("replyText", "").take(1000),
     )
 }
 
@@ -658,6 +704,7 @@ fun Rule.toJson(): JSONObject = JSONObject().apply {
     put("updatedAt", updatedAt)
     put("triggerCount", triggerCount)
     put("lastTriggeredAt", lastTriggeredAt)
+    put("priority", priority)
 }
 
 fun ruleFromJson(o: JSONObject): Rule = Rule(
@@ -670,6 +717,7 @@ fun ruleFromJson(o: JSONObject): Rule = Rule(
     updatedAt = o.optLong("updatedAt", 0L),
     triggerCount = o.optLong("triggerCount", 0L),
     lastTriggeredAt = o.optLong("lastTriggeredAt", 0L),
+    priority = o.optInt("priority", 0),
 )
 
 // ---------------------------------------------------------------------------

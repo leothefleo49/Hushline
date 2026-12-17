@@ -1,8 +1,13 @@
 package com.leothefleo49.hushline.ui
 
+import android.Manifest
 import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.CheckBox
@@ -11,6 +16,8 @@ import android.widget.RadioGroup
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -33,7 +40,9 @@ import com.leothefleo49.hushline.core.TimeCondition
 import com.leothefleo49.hushline.core.Tri
 import com.leothefleo49.hushline.core.ruleFromJson
 import com.leothefleo49.hushline.core.toJson
+import com.leothefleo49.hushline.service.DeviceContextProvider
 import org.json.JSONObject
+import java.util.Locale
 
 class RuleEditorActivity : BaseActivity() {
 
@@ -46,6 +55,43 @@ class RuleEditorActivity : BaseActivity() {
     private var startMinute = 22 * 60
     private var endMinute = 7 * 60
     private var currentAction: ActionType = ActionType.MUTE
+    private var customSoundUri: String = ""
+    private var customSoundName: String = ""
+    private var pendingContextFill: String = "wifi"
+
+    private val soundPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK) {
+            val uri = if (Build.VERSION.SDK_INT >= 33) {
+                result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI) as? Uri
+            }
+            if (uri != null) {
+                customSoundUri = uri.toString()
+                runCatching {
+                    contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                customSoundName = runCatching { RingtoneManager.getRingtone(this, uri)?.getTitle(this) }.getOrNull()
+                    ?.toString()?.takeIf { it.isNotBlank() } ?: "Custom sound"
+                updateCustomSoundUi()
+            } else {
+                Toast.makeText(this, "No sound selected — keeping the previous selection", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private val locationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            result[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            Toast.makeText(this, "Location permission is only needed to read the current Wi-Fi name or fill your current location.", Toast.LENGTH_LONG).show()
+        } else {
+            fillCurrentContext(pendingContextFill)
+        }
+    }
 
     private lateinit var etName: EditText
     private lateinit var swEnabled: MaterialSwitch
@@ -83,6 +129,17 @@ class RuleEditorActivity : BaseActivity() {
     private lateinit var cbUrgent: CheckBox
     private lateinit var tvActionBlurb: TextView
     private lateinit var soundWrap: View
+    private lateinit var tilReply: TextInputLayout
+    private lateinit var etReplyText: EditText
+    private lateinit var customSoundRow: View
+    private lateinit var tvCustomSound: TextView
+    private lateinit var etWifiSsid: EditText
+    private lateinit var etAudioDevice: EditText
+    private lateinit var etLatitude: EditText
+    private lateinit var etLongitude: EditText
+    private lateinit var etRadius: EditText
+    private lateinit var tvWifiHint: TextView
+    private lateinit var tvAudioHint: TextView
     private lateinit var daysChips: List<com.google.android.material.chip.Chip>
 
     private val keywordLabels = listOf("Match any keyword", "Match all keywords")
@@ -101,12 +158,13 @@ class RuleEditorActivity : BaseActivity() {
     private val powerLabels = listOf("Any", "Charging", "On battery")
     private val headphoneLabels = listOf("Any", "Connected", "Not connected")
     private val networkLabels = listOf("Any network", "Wi-Fi", "Cellular", "Offline", "Other (Ethernet/VPN)")
-    private val soundLabels = listOf("Alarm tone", "Notification chime", "Silent popup")
-    private val soundValues = listOf("alarm", "chime", "silent")
+    private val soundLabels = listOf("Alarm tone", "Notification chime", "Silent popup", "Custom sound")
+    private val soundValues = listOf("alarm", "chime", "silent", "custom")
     private val actionLabels = listOf(
         "Block instantly", "Auto-dismiss", "Mute (silent copy)", "Redact content",
         "Snooze", "Compress & batch digest", "Cooldown repeats",
-        "Custom alert", "Remind me repeatedly", "Extract verification code",
+        "Custom alert", "Remind me repeatedly", "Auto-reply (quick reply)",
+        "Extract verification code",
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -183,6 +241,17 @@ class RuleEditorActivity : BaseActivity() {
         cbUrgent = findViewById(R.id.cb_urgent)
         tvActionBlurb = findViewById(R.id.tv_action_blurb)
         soundWrap = findViewById(R.id.sound_wrap)
+        tilReply = findViewById(R.id.til_reply)
+        etReplyText = findViewById(R.id.et_reply_text)
+        customSoundRow = findViewById(R.id.custom_sound_row)
+        tvCustomSound = findViewById(R.id.tv_custom_sound)
+        etWifiSsid = findViewById(R.id.et_wifi_ssid)
+        etAudioDevice = findViewById(R.id.et_audio_device)
+        etLatitude = findViewById(R.id.et_latitude)
+        etLongitude = findViewById(R.id.et_longitude)
+        etRadius = findViewById(R.id.et_radius)
+        tvWifiHint = findViewById(R.id.tv_wifi_hint)
+        tvAudioHint = findViewById(R.id.tv_audio_hint)
         daysChips = listOf(
             R.id.chip_mon, R.id.chip_tue, R.id.chip_wed, R.id.chip_thu,
             R.id.chip_fri, R.id.chip_sat, R.id.chip_sun,
@@ -201,7 +270,7 @@ class RuleEditorActivity : BaseActivity() {
         SpinnerUtil.setup(spPower, powerLabels, 0)
         SpinnerUtil.setup(spHeadphones, headphoneLabels, 0)
         SpinnerUtil.setup(spNetwork, networkLabels, 0)
-        SpinnerUtil.setup(spSound, soundLabels, 0)
+        SpinnerUtil.setup(spSound, soundLabels, 0) { updateCustomSoundUi() }
         SpinnerUtil.setup(spAction, actionLabels, ActionType.entries.indexOf(ActionType.MUTE)) { pos ->
             val newAction = ActionType.entries.getOrElse(pos) { ActionType.MUTE }
             if (newAction != currentAction) {
@@ -222,6 +291,23 @@ class RuleEditorActivity : BaseActivity() {
                 .show(supportFragmentManager, "app_picker_excluded")
         }
         findViewById<View>(R.id.btn_pick_types).setOnClickListener { pickTypes() }
+
+        findViewById<View>(R.id.btn_pick_sound).setOnClickListener {
+            val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Pick an alert sound")
+                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false)
+                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                val existing = customSoundUri.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
+                putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existing)
+            }
+            runCatching { soundPicker.launch(intent) }.onFailure {
+                Toast.makeText(this, "No system sound picker is available on this device", Toast.LENGTH_LONG).show()
+            }
+        }
+        findViewById<View>(R.id.btn_use_wifi).setOnClickListener { ensureLocationPermission("wifi") }
+        findViewById<View>(R.id.btn_use_location).setOnClickListener { ensureLocationPermission("location") }
+        findViewById<View>(R.id.btn_use_audio).setOnClickListener { fillCurrentAudio() }
 
         swSchedule.setOnCheckedChangeListener { _, checked ->
             scheduleFields.visibility = if (checked) View.VISIBLE else View.GONE
@@ -266,6 +352,11 @@ class RuleEditorActivity : BaseActivity() {
         spPower.setSelection(c.device.charging.ordinal.coerceIn(0, 2), false)
         spHeadphones.setSelection(c.device.headphones.ordinal.coerceIn(0, 2), false)
         spNetwork.setSelection(c.device.network.ordinal.coerceIn(0, networkLabels.lastIndex), false)
+        etWifiSsid.setText(c.device.wifiSsid)
+        etAudioDevice.setText(c.device.audioDeviceName)
+        etLatitude.setText(c.device.latitude?.toString() ?: "")
+        etLongitude.setText(c.device.longitude?.toString() ?: "")
+        etRadius.setText(c.device.radiusMeters.toString())
 
         val tc = c.time
         swSchedule.isChecked = tc != null && tc.enabled
@@ -287,12 +378,26 @@ class RuleEditorActivity : BaseActivity() {
 
         currentAction = rule.action.type
         spAction.setSelection(ActionType.entries.indexOf(currentAction).coerceAtLeast(0), false)
-        spSound.setSelection(soundValues.indexOf(rule.action.alertSound).coerceAtLeast(0), false)
+        customSoundUri = ""
+        customSoundName = ""
+        val soundValue = rule.action.alertSound
+        if (soundValue.startsWith("custom:")) {
+            customSoundUri = soundValue.removePrefix("custom:")
+            customSoundName = runCatching {
+                RingtoneManager.getRingtone(this, Uri.parse(customSoundUri))?.getTitle(this)?.toString()
+            }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Custom sound"
+            spSound.setSelection(3, false)
+        } else {
+            spSound.setSelection(soundValues.indexOf(soundValue).coerceIn(0, 2), false)
+        }
+        tilReply.error = null
+        etReplyText.setText(rule.action.replyText)
         cbRedactTitle.isChecked = rule.action.redactTitle
         cbMirror.isChecked = rule.action.mirror
         cbUrgent.isChecked = rule.action.urgentBreakthrough
         etMinutes.setText(if (needsMinutes(currentAction)) rule.action.minutes.toString() else "")
         updateActionUi()
+        updateCustomSoundUi()
         updateSummaries()
 
         findViewById<View>(R.id.btn_delete).visibility = if (editingId > 0L) View.VISIBLE else View.GONE
@@ -331,6 +436,7 @@ class RuleEditorActivity : BaseActivity() {
                 if (swSchedule.isChecked) "Set minutes to 0 to release when the schedule window ends." else "Minutes after the first held item; 0 falls back to 60 minutes because no schedule is enabled."
             ActionType.ALERT -> "Post a high-priority Hushline alert with the chosen sound. The original notification is left untouched."
             ActionType.REMIND -> "Post a high-priority Hushline alert and repeat it until you open or dismiss the alert, or the original notification is opened or swiped."
+            ActionType.AUTO_REPLY -> "Send your reply through the source app's own direct-reply action (RemoteInput). No SMS permission is used and the original notification stays in your shade. If a notification has no direct-reply action, nothing is sent and the log says so. Test it on a trusted contact first."
             ActionType.EXTRACT_OTP -> "Leave the original alone and post a silent Hushline card with the verification code. Tap the card to copy the code. Codes are never written to the log."
         }
         val showMinutes = needsMinutes(type)
@@ -343,9 +449,70 @@ class RuleEditorActivity : BaseActivity() {
             else -> "Minutes"
         }
         soundWrap.visibility = if (type == ActionType.ALERT || type == ActionType.REMIND) View.VISIBLE else View.GONE
+        tilReply.visibility = if (type == ActionType.AUTO_REPLY) View.VISIBLE else View.GONE
         cbRedactTitle.visibility = if (type == ActionType.REDACT) View.VISIBLE else View.GONE
         cbMirror.visibility = if (type == ActionType.COOLDOWN) View.VISIBLE else View.GONE
         cbUrgent.visibility = if (ActionType.isSuppress(type)) View.VISIBLE else View.GONE
+        updateCustomSoundUi()
+    }
+
+    private fun updateCustomSoundUi() {
+        val alerting = currentAction == ActionType.ALERT || currentAction == ActionType.REMIND
+        val custom = alerting && spSound.selectedItemPosition == 3
+        customSoundRow.visibility = if (custom) View.VISIBLE else View.GONE
+        tvCustomSound.text = if (customSoundUri.isBlank()) "No sound picked yet"
+        else "Picked: ${customSoundName.ifBlank { "Custom sound" }}"
+    }
+
+    private fun ensureLocationPermission(fill: String) {
+        pendingContextFill = fill
+        val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (fine || coarse) {
+            fillCurrentContext(fill)
+        } else {
+            val perms = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+            if (Build.VERSION.SDK_INT >= 33) perms += Manifest.permission.NEARBY_WIFI_DEVICES
+            locationPermissionLauncher.launch(perms.toTypedArray())
+        }
+    }
+
+    private fun fillCurrentContext(kind: String) {
+        val ctx = DeviceContextProvider.readExtendedNow(this)
+        when (kind) {
+            "wifi" -> {
+                if (ctx.wifiSsid.isNotBlank()) {
+                    etWifiSsid.setText(ctx.wifiSsid)
+                    tvWifiHint.text = "Current Wi-Fi: ${ctx.wifiSsid}"
+                } else {
+                    tvWifiHint.text = "Wi-Fi name unavailable. Make sure Wi-Fi is connected and location services are on."
+                    Toast.makeText(this, "Couldn't read the current Wi-Fi name. On Android 13+, nearby Wi-Fi permission may also be required.", Toast.LENGTH_LONG).show()
+                }
+            }
+            "location" -> {
+                if (ctx.latitude != null && ctx.longitude != null) {
+                    etLatitude.setText(String.format(Locale.US, "%.6f", ctx.latitude))
+                    etLongitude.setText(String.format(Locale.US, "%.6f", ctx.longitude))
+                    if (etRadius.text.isNullOrBlank()) etRadius.setText("200")
+                    Toast.makeText(this, "Captured current location (based on the latest system fix)", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this, "No recent location fix. Open Maps or a location app once, then try again.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun fillCurrentAudio() {
+        val ctx = DeviceContextProvider.readExtendedNow(this)
+        val names = ctx.audioDeviceName
+        if (names.isBlank()) {
+            tvAudioHint.text = "No headphones, headset, or Bluetooth audio output currently connected."
+            Toast.makeText(this, "No connected headphones or audio output found", Toast.LENGTH_SHORT).show()
+        } else {
+            val first = names.split(" | ").firstOrNull()?.trim().orEmpty()
+            if (first.isNotBlank()) etAudioDevice.setText(first)
+            tvAudioHint.text = "Connected: $names"
+        }
     }
 
     private fun pickTypes() {
@@ -424,6 +591,22 @@ class RuleEditorActivity : BaseActivity() {
             else -> { promoMin = null; promoMax = null }
         }
 
+        val latText = etLatitude.text.toString().trim()
+        val lonText = etLongitude.text.toString().trim()
+        var latitude: Double? = null
+        var longitude: Double? = null
+        if (latText.isNotBlank() || lonText.isNotBlank()) {
+            val lat = latText.toDoubleOrNull()
+            val lon = lonText.toDoubleOrNull()
+            if (lat == null || lon == null || lat !in -90.0..90.0 || lon !in -180.0..180.0) {
+                Toast.makeText(this, "Enter both latitude (−90 to 90) and longitude (−180 to 180), or clear both to ignore location.", Toast.LENGTH_LONG).show()
+                return
+            }
+            latitude = lat
+            longitude = lon
+        }
+        val radius = (etRadius.text.toString().trim().toIntOrNull() ?: 200).coerceIn(20, 50_000)
+
         val conditions = ConditionSet(
             packages = selectedPackages.distinct(),
             excludePackages = excludedPackages.distinct(),
@@ -451,6 +634,11 @@ class RuleEditorActivity : BaseActivity() {
                 charging = selectedTri(spPower),
                 headphones = selectedTri(spHeadphones),
                 network = NetworkCondition.entries.getOrElse(spNetwork.selectedItemPosition) { NetworkCondition.ANY },
+                wifiSsid = etWifiSsid.text.toString().trim(),
+                audioDeviceName = etAudioDevice.text.toString().trim(),
+                latitude = latitude,
+                longitude = longitude,
+                radiusMeters = radius,
             ),
         )
         if (conditions.isEmpty) {
@@ -480,13 +668,35 @@ class RuleEditorActivity : BaseActivity() {
             tilMinutes.error = null
         }
 
+        var reply = ""
+        tilReply.error = null
+        if (type == ActionType.AUTO_REPLY) {
+            reply = etReplyText.text.toString().trim()
+            if (reply.isBlank()) {
+                tilReply.error = "Write the quick reply text to send"
+                Toast.makeText(this, "Enter the auto-reply text first", Toast.LENGTH_SHORT).show()
+                return
+            }
+        }
+
+        val alerting = type == ActionType.ALERT || type == ActionType.REMIND
+        val soundChoice = if (alerting) soundValues.getOrElse(spSound.selectedItemPosition) { "alarm" } else "alarm"
+        val sound = if (soundChoice == "custom") {
+            if (customSoundUri.isBlank()) {
+                Toast.makeText(this, "Pick a custom sound, or choose Alarm tone / Chime / Silent popup.", Toast.LENGTH_LONG).show()
+                return
+            }
+            "custom:$customSoundUri"
+        } else soundChoice
+
         val action = RuleAction(
             type = type,
             minutes = minutes,
             mirror = if (type == ActionType.COOLDOWN) cbMirror.isChecked else false,
             redactTitle = type == ActionType.REDACT && cbRedactTitle.isChecked,
             urgentBreakthrough = ActionType.isSuppress(type) && cbUrgent.isChecked,
-            alertSound = soundValues.getOrElse(spSound.selectedItemPosition) { "alarm" },
+            alertSound = sound,
+            replyText = if (type == ActionType.AUTO_REPLY) reply else "",
         )
         val base = original
         val saved = Rule(
@@ -498,6 +708,7 @@ class RuleEditorActivity : BaseActivity() {
             createdAt = base?.createdAt ?: 0L,
             triggerCount = base?.triggerCount ?: 0L,
             lastTriggeredAt = base?.lastTriggeredAt ?: 0L,
+            priority = base?.priority ?: 0,
         )
         runCatching { app.ruleStore.save(saved) }
             .onSuccess {

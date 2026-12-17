@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Person
+import android.app.RemoteInput
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -32,6 +33,7 @@ class PostReceiver : BroadcastReceiver() {
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val replyAction = replyAction(context, id)
         val n: Notification = when (preset) {
             "urgent_chat" -> {
                 val me = Person.Builder().setName("Me").build()
@@ -47,6 +49,7 @@ class PostReceiver : BroadcastReceiver() {
                     .setStyle(style)
                     .setCategory(Notification.CATEGORY_MESSAGE)
                     .setContentIntent(contentIntent)
+                    .addAction(replyAction)
                     .setAutoCancel(true)
                     .build()
             }
@@ -62,6 +65,7 @@ class PostReceiver : BroadcastReceiver() {
                     .setStyle(style)
                     .setCategory(Notification.CATEGORY_MESSAGE)
                     .setContentIntent(contentIntent)
+                    .addAction(replyAction)
                     .setAutoCancel(true)
                     .build()
             }
@@ -79,6 +83,7 @@ class PostReceiver : BroadcastReceiver() {
                     .setStyle(style)
                     .setCategory(Notification.CATEGORY_MESSAGE)
                     .setContentIntent(contentIntent)
+                    .addAction(replyAction)
                     .setAutoCancel(true)
                     .build()
             }
@@ -92,6 +97,7 @@ class PostReceiver : BroadcastReceiver() {
                     .setStyle(style)
                     .setCategory(Notification.CATEGORY_MESSAGE)
                     .setContentIntent(contentIntent)
+                    .addAction(replyAction)
                     .setAutoCancel(true)
                     .build()
             }
@@ -107,6 +113,7 @@ class PostReceiver : BroadcastReceiver() {
                     .setStyle(style)
                     .setCategory(Notification.CATEGORY_MESSAGE)
                     .setContentIntent(contentIntent)
+                    .addAction(replyAction)
                     .setAutoCancel(true)
                     .build()
             }
@@ -195,6 +202,24 @@ class PostReceiver : BroadcastReceiver() {
             nm.notify(tag, id, n)
         } catch (_: SecurityException) {
         }
+    }
+
+    private fun replyAction(context: Context, id: Int): Notification.Action {
+        val replyIntent = Intent(context, ReplyReceiver::class.java).apply {
+            action = "com.leothefleo49.hushline.fixture.REPLY"
+            putExtra("notif_id", id)
+        }
+        val pi = PendingIntent.getBroadcast(
+            context, 9000 + id, replyIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+        )
+        val remoteInput = RemoteInput.Builder(ReplyReceiver.KEY_REPLY_TEXT)
+            .setLabel("Reply")
+            .setAllowFreeFormInput(true)
+            .build()
+        return Notification.Action.Builder(android.R.drawable.ic_menu_send, "Reply", pi)
+            .addRemoteInput(remoteInput)
+            .build()
     }
 
     private fun ensureChannels(context: Context, nm: NotificationManager) {

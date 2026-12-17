@@ -10,6 +10,7 @@ import com.leothefleo49.hushline.core.HabitStore
 import com.leothefleo49.hushline.core.NeuralEngine
 import com.leothefleo49.hushline.core.PersonalRanker
 import com.leothefleo49.hushline.core.Rule
+import com.leothefleo49.hushline.core.RuleEngine
 import com.leothefleo49.hushline.core.TinyNet
 import com.leothefleo49.hushline.data.HushDatabase
 import com.leothefleo49.hushline.service.AlarmScheduler
@@ -105,6 +106,22 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getLong("last_export_at", 0L)
         set(value) = sp.edit().putLong("last_export_at", value).apply()
 
+    var vipEnabled: Boolean
+        get() = sp.getBoolean("vip_enabled", true)
+        set(value) = sp.edit().putBoolean("vip_enabled", value).apply()
+
+    var vipTermsRaw: String
+        get() = sp.getString("vip_terms", "") ?: ""
+        set(value) = sp.edit().putString("vip_terms", value.trim()).apply()
+
+    fun vipTerms(): List<String> = RuleEngine.splitCsv(vipTermsRaw)
+
+    var pauseUntil: Long
+        get() = sp.getLong("pause_until", 0L)
+        set(value) = sp.edit().putLong("pause_until", value).apply()
+
+    fun isPaused(now: Long = System.currentTimeMillis()): Boolean = pauseUntil > now
+
     private var analysesCount: Long = sp.getLong("engine_analyses", 0L)
     private var avgInferenceNs: Long = sp.getLong("engine_avg_ns", 0L)
 
@@ -183,14 +200,56 @@ class RuleStore(private val db: HushDatabase) {
     fun save(rule: Rule): Long {
         val now = System.currentTimeMillis()
         val id: Long = if (rule.id == 0L) {
-            db.insertRule(rule.copy(createdAt = if (rule.createdAt > 0) rule.createdAt else now, updatedAt = now))
+            val nextPriority = (rules.maxOfOrNull { it.priority } ?: 0) + 1
+            val priority = if (rule.priority > 0) rule.priority else nextPriority
+            db.insertRule(rule.copy(createdAt = if (rule.createdAt > 0) rule.createdAt else now, updatedAt = now, priority = priority))
         } else {
-            db.updateRule(rule.copy(updatedAt = now))
+            val existingPriority = rules.firstOrNull { it.id == rule.id }?.priority ?: rule.priority
+            val priority = if (rule.priority > 0) rule.priority else existingPriority
+            db.updateRule(rule.copy(updatedAt = now, priority = priority))
             rule.id
         }
         refresh()
         ChangeBus.notifyChanged()
         return id
+    }
+
+    /** Swap a rule with its neighbour in evaluation order (lower priority number runs first). */
+    @Synchronized
+    fun move(ruleId: Long, up: Boolean) {
+        val current = rules.toMutableList()
+        val idx = current.indexOfFirst { it.id == ruleId }
+        if (idx < 0) return
+        val target = if (up) idx - 1 else idx + 1
+        if (target !in current.indices) return
+        val reordered = current.toMutableList()
+        val tmp = reordered[idx]
+        reordered[idx] = reordered[target]
+        reordered[target] = tmp
+        for ((pos, r) in reordered.withIndex()) db.updateRulePriority(r.id, pos + 1)
+        refresh()
+        ChangeBus.notifyChanged()
+    }
+
+    /** Add imported rules at the end of the evaluation order; returns how many were inserted. */
+    @Synchronized
+    fun importRules(imported: List<Rule>): Int {
+        var nextPriority = (rules.maxOfOrNull { it.priority } ?: 0) + 1
+        val now = System.currentTimeMillis()
+        var count = 0
+        for (r in imported) {
+            if (r.name.isBlank()) continue
+            val inserted = db.insertRule(
+                r.copy(
+                    id = 0L, priority = nextPriority++, createdAt = now, updatedAt = now,
+                    triggerCount = 0L, lastTriggeredAt = 0L,
+                )
+            )
+            if (inserted > 0) count++
+        }
+        refresh()
+        ChangeBus.notifyChanged()
+        return count
     }
 
     @Synchronized
