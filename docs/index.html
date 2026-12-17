@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hushline — Download for Android</title>
+<meta name="description" content="Hushline: local-first Android notification manager with a tiny on-device neural network, rule engine, audit trail, and exports. Download the latest APK.">
+<meta name="theme-color" content="#0F766E">
+<style>
+  :root { --bg:#0a1413; --card:#11201e; --line:#21403b; --text:#e8f3f0; --muted:#9db8b3; --brand:#5eead4; --brand2:#0f766e; --amber:#fbbf24; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: radial-gradient(1200px 600px at 50% -10%, #123c36 0%, var(--bg) 55%); color: var(--text); line-height: 1.55; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 28px 20px 64px; }
+  header { display:flex; align-items:center; gap:12px; margin-bottom: 30px; }
+  .logo { width: 44px; height: 44px; border-radius: 14px; background: var(--brand2); display:grid; place-items:center; box-shadow: 0 8px 24px rgba(15,118,110,.45); }
+  .logo svg { width: 26px; height: 26px; fill: #fff; }
+  header h1 { font-size: 22px; margin: 0; letter-spacing: -0.02em; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  .hero { display: grid; grid-template-columns: 1.25fr .75fr; gap: 24px; align-items: center; }
+  .badge { display:inline-block; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--brand); background: rgba(94,234,212,.1); border: 1px solid rgba(94,234,212,.25); padding: 5px 11px; border-radius: 999px; }
+  h2 { font-size: clamp(30px, 5vw, 46px); line-height: 1.08; margin: 14px 0 12px; letter-spacing: -0.03em; }
+  h2 span { color: var(--brand); }
+  .lead { color: #c7dcd7; font-size: 17px; max-width: 600px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 22px; }
+  .btn { display:inline-flex; align-items:center; gap: 10px; text-decoration:none; font-weight: 800; font-size: 17px; padding: 15px 24px; border-radius: 16px; color: #042f2b; background: linear-gradient(135deg, #7ff5e3, #2dd4bf); box-shadow: 0 12px 32px rgba(45,212,191,.28); }
+  .btn:active { transform: translateY(1px); }
+  .btn svg { width: 22px; height: 22px; fill: #042f2b; }
+  .link { color: var(--brand); font-size: 13px; word-break: break-all; }
+  .meta { color: var(--muted); font-size: 13px; margin-top: 12px; }
+  .qr-card { background: var(--card); border: 1px solid var(--line); border-radius: 24px; padding: 18px; text-align:center; }
+  .qr-card img { width: 100%; max-width: 220px; border-radius: 14px; background:#fff; padding: 8px; display:block; margin: 0 auto 10px; }
+  .qr-card strong { display:block; font-size: 15px; }
+  .qr-card span { color: var(--muted); font-size: 12.5px; }
+  section { margin-top: 42px; }
+  h3 { font-size: 22px; margin: 0 0 14px; letter-spacing: -0.01em; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; }
+  .card h4 { margin: 0 0 6px; font-size: 15px; }
+  .card p { margin: 0; color: var(--muted); font-size: 13.5px; }
+  .shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .shots figure { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 10px; }
+  .shots img { width: 100%; border-radius: 12px; display: block; border: 1px solid var(--line); }
+  .shots figcaption { color: var(--muted); font-size: 12.5px; text-align: center; margin-top: 8px; }
+  ol.steps { margin: 0; padding-left: 20px; color: #c7dcd7; }
+  ol.steps li { margin: 8px 0; }
+  .note { background: rgba(251,191,36,.08); border: 1px solid rgba(251,191,36,.25); border-radius: 16px; padding: 14px 16px; color: #f4e2b8; font-size: 13.5px; }
+  .note strong { color: var(--amber); }
+  footer { margin-top: 42px; color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--line); padding-top: 18px; }
+  a { color: var(--brand); }
+  @media (max-width: 760px) { .hero { grid-template-columns: 1fr; } .qr-card { max-width: 300px; } .grid, .shots { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 480px) { .grid, .shots { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5S10.5 3.17 10.5 4v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/><path d="M3.3 2L2 3.3 20.7 22 22 20.7z"/></svg>
+    </div>
+    <div>
+      <h1>Hushline</h1>
+      <p>Quiet the noise. Keep what matters.</p>
+    </div>
+  </header>
+
+  <div class="hero">
+    <div>
+      <span class="badge">v1.1.0 · Android 8.0+ · 1.7 MB</span>
+      <h2>Your notifications, <span>finally under control.</span></h2>
+      <p class="lead">A local-first Android notification manager with a 2.8 KB on-device neural network, an 11-action rule engine, habit personalization, a complete audit trail, and JSONL / JSON / CSV exports. <strong>No internet permission.</strong></p>
+      <div class="cta">
+        <a class="btn" href="https://github.com/leothefleo49/Hushline/releases/latest/download/Hushline.apk">
+          <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+          Download Hushline.apk
+        </a>
+        <a class="link" href="https://github.com/leothefleo49/Hushline">Source &amp; docs on GitHub →</a>
+      </div>
+      <p class="meta">Always-latest link: <span class="link">https://github.com/leothefleo49/Hushline/releases/latest/download/Hushline.apk</span><br>Signed APK · updates keep your data · MIT licensed</p>
+    </div>
+    <div class="qr-card">
+      <img src="download-qr.png" alt="QR code to download the latest Hushline APK">
+      <strong>Scan with your phone camera</strong>
+      <span>Opens the latest Hushline.apk directly</span>
+    </div>
+  </div>
+
+  <section>
+    <h3>New in 1.1.0</h3>
+    <div class="grid">
+      <div class="card"><h4>Auto-reply (11th action)</h4><p>Quick-reply through the notification's own direct-reply action — no SMS permission. Works when headphones/car audio connect; logs Reply sent or Reply failed.</p></div>
+      <div class="card"><h4>Custom alert sounds</h4><p>Pick any system alarm/notification sound for Hushline alerts and reminders, alongside built-in alarm, chime, and silent popup options.</p></div>
+      <div class="card"><h4>Wi-Fi, audio &amp; location rules</h4><p>Match an exact Wi-Fi network, a connected headphone/car audio name, or within a radius of a place — with one-tap “Use current” buttons.</p></div>
+      <div class="card"><h4>VIP breakthrough</h4><p>People, chats, or words that always bypass rules and Autopilot. The log records which VIP matched and which rule stepped aside.</p></div>
+      <div class="card"><h4>Global Pause</h4><p>Pause rules and Autopilot for 15m / 1h / 4h / until tomorrow 8 AM. Notifications pass through; scheduled digests and reminders wait.</p></div>
+      <div class="card"><h4>Rule ordering &amp; restore</h4><p>Move rules up/down to set first-match priority. Back up rules to JSON and restore them from a backup file.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h3>What it does</h3>
+    <div class="grid">
+      <div class="card"><h4>11 actions</h4><p>Block, Dismiss, Mute (silent copy), Redact, Snooze, Compress &amp; batch digest, Cooldown, Custom alert, Remind me, Auto-reply, Extract verification code.</p></div>
+      <div class="card"><h4>Tiny on-device AI</h4><p>177 → 16 → 5 quantized MLP: 2,933 parameters, 2,912 bytes of int8 weights. Scores urgency, importance, promo, human, and transactional signals.</p></div>
+      <div class="card"><h4>Learns your habits</h4><p>Per-app/hour engagement stats + an online personal ranker trained by opens, swipes, mirror taps, and Important / Not-important feedback.</p></div>
+      <div class="card"><h4>Autopilot (opt-in)</h4><p>Holds only low-signal, non-urgent notifications when no rule matches. Calls, alarms, OTPs, security, health, ongoing, mentions, urgent items, and VIPs pass.</p></div>
+      <div class="card"><h4>Auditable outcomes</h4><p>Records the source's requested sound/vibration/popup, cancel latency, callback lag, removal confirmation, and an honest timing verdict.</p></div>
+      <div class="card"><h4>Real exports</h4><p>JSON Lines (59 fields/event), JSON, and CSV (57 columns). Save via Android's file picker or share to another app. Rules backup/restore too.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h3>Screenshots</h3>
+    <div class="shots">
+      <figure><img src="screenshots/today.png" alt="Hushline Today screen"><figcaption>Today — protection, stats, Pause, Autopilot</figcaption></figure>
+      <figure><img src="screenshots/log.png" alt="Hushline notification log"><figcaption>Every decision, filterable and exportable</figcaption></figure>
+      <figure><img src="screenshots/audit.png" alt="Hushline auto-reply audit"><figcaption>Audit detail — auto-reply, timing, neural scores</figcaption></figure>
+      <figure><img src="screenshots/rules.png" alt="Hushline rules"><figcaption>Rules with one-tap reordering</figcaption></figure>
+      <figure><img src="screenshots/insights.png" alt="Hushline insights"><figcaption>Insights — model stats &amp; your rhythm</figcaption></figure>
+      <figure><img src="screenshots/settings.png" alt="Hushline settings"><figcaption>Access, intelligence, privacy, data</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h3>Install in under a minute</h3>
+    <div class="card">
+      <ol class="steps">
+        <li><strong>Download</strong> <a href="https://github.com/leothefleo49/Hushline/releases/latest/download/Hushline.apk">Hushline.apk</a> or scan the QR code above on your phone.</li>
+        <li>Open the APK and allow “Install unknown apps” for your browser/file manager if Android asks.</li>
+        <li>Open <strong>Hushline</strong> → <strong>Enable notification access</strong> → allow Hushline.</li>
+        <li>Allow <strong>Hushline notifications</strong> (needed for silent copies, digests, code cards, and alerts).</li>
+        <li>Optional: grant <strong>Alarms &amp; reminders</strong> access for exact timings, exclude Hushline from battery optimization on aggressive OEMs, enable Autopilot, or start from a template.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section>
+    <h3>Honest platform notes</h3>
+    <div class="note">
+      <strong>Android starts alert sounds before third-party listeners are called.</strong> Hushline cancels inside the callback before any disk I/O, cutting the alert off and removing the popup, then records an honest timing verdict — but no ordinary third-party app can guarantee zero onset. On Android 15+, Android hides OTP notification text from third-party listeners; Hushline labels these “Hidden by Android” instead of guessing (optional ADB app-op documented in the README). Auto-reply only works when the source app provides a standard direct-reply action; otherwise nothing is sent and the log reports Reply failed. Hushline has <strong>no INTERNET permission</strong>; everything stays on your phone unless you export it.
+    </div>
+  </section>
+
+  <footer>
+    Hushline is an independent open-source project (MIT) and is not affiliated with or endorsed by BuzzKill. Source, full documentation, issue tracker, and older releases: <a href="https://github.com/leothefleo49/Hushline">github.com/leothefleo49/Hushline</a>.
+  </footer>
+</div>
+</body>
+</html>
