@@ -17,6 +17,8 @@ It is an independent open-source project, **not affiliated with or endorsed by B
 
 **Permanent download link:** https://github.com/leothefleo49/Hushline/releases/latest/download/Hushline.apk
 
+**One-tap landing page:** https://leothefleo49.github.io/Hushline/ — open it on your phone for a big Download button, QR code, screenshots, and install steps.
+
 Scan the QR code with your phone camera to open the APK download directly:
 
 <img src="docs/download-qr.png" width="190" alt="QR code for the latest Hushline APK" />
