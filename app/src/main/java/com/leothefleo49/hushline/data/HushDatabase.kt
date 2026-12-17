@@ -29,6 +29,8 @@ data class LogFilter(
     val chip: String = "all",
     val limit: Int = 300,
     val offset: Int = 0,
+    /** When set, only events currently active in that rule's live summary are returned. */
+    val summaryRuleId: Long? = null,
 )
 
 object LogChips {
@@ -43,6 +45,7 @@ object LogChips {
         "digest" to "Compressed",
         "alerts" to "Alerts",
         "replied" to "Replied",
+        "summary" to "Summaries",
         "cooldown" to "Cooldown",
         "risk" to "Leaks / failed",
     )
@@ -179,12 +182,34 @@ class HushDatabase(context: Context) : SQLiteOpenHelper(context.applicationConte
                 PRIMARY KEY(pkg, hour)
             )"""
         )
+        createSummarySchema(db)
+    }
+
+    /** Additive-only: safe to call from onCreate or any future onUpgrade. Never drops user data. */
+    private fun createSummarySchema(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS summary_items (
+                event_id INTEGER PRIMARY KEY,
+                rule_id INTEGER NOT NULL,
+                rule_name TEXT NOT NULL,
+                added_at INTEGER NOT NULL,
+                active INTEGER NOT NULL DEFAULT 1,
+                cleared_at INTEGER NOT NULL DEFAULT 0
+            )"""
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_summary_rule ON summary_items(rule_id, active)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // POLICY: migrations are strictly additive (ADD COLUMN / CREATE TABLE IF NOT EXISTS /
+        // backfills). Never DROP or DELETE user tables/rows/columns here. A raw pre-migration
+        // database copy is written by DataSafety before SQLiteOpenHelper calls this.
         if (oldVersion < 2) {
             db.execSQL("ALTER TABLE rules ADD COLUMN priority INTEGER NOT NULL DEFAULT 0")
             db.execSQL("UPDATE rules SET priority = id")
+        }
+        if (oldVersion < 3) {
+            createSummarySchema(db)
         }
     }
 
@@ -323,12 +348,74 @@ class HushDatabase(context: Context) : SQLiteOpenHelper(context.applicationConte
             "digest" -> { clauses += "decision = ?"; args += Decisions.COMPRESSED }
             "alerts" -> clauses += "decision IN ('${Decisions.ALERTED}','${Decisions.REMINDING}')"
             "replied" -> { clauses += "decision = ?"; args += Decisions.REPLIED }
+            "summary" -> { clauses += "decision = ?"; args += Decisions.LIVE_SUMMARY }
             "cooldown" -> clauses += "decision IN ('${Decisions.COOLDOWN_STARTED}','${Decisions.COOLDOWN_HELD}')"
             "risk" -> clauses += "(timing_verdict IN ('AT_RISK','LIKELY_LEAKED','NOT_CONFIRMED') OR outcome = 'FAILED')"
             "suppressed" -> clauses += "decision IN $suppress"
         }
+        if (filter.summaryRuleId != null) {
+            clauses += "EXISTS (SELECT 1 FROM summary_items si WHERE si.event_id = events.id AND si.rule_id = ? AND si.active = 1)"
+            args += filter.summaryRuleId.toString()
+        }
         if (clauses.isEmpty()) return "1=1" to emptyArray()
         return clauses.joinToString(" AND ") to args.toTypedArray()
+    }
+
+    // -----------------------------------------------------------------------
+    // Live summary items
+    // -----------------------------------------------------------------------
+
+    fun addSummaryItem(eventId: Long, ruleId: Long, ruleName: String, addedAt: Long) {
+        val cv = ContentValues().apply {
+            put("event_id", eventId)
+            put("rule_id", ruleId)
+            put("rule_name", ruleName)
+            put("added_at", addedAt)
+            put("active", 1)
+            put("cleared_at", 0)
+        }
+        writableDatabase.insertWithOnConflict("summary_items", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun getActiveSummaryEvents(ruleId: Long): List<LogEvent> {
+        val out = mutableListOf<LogEvent>()
+        readableDatabase.rawQuery(
+            """SELECT e.* FROM events e INNER JOIN summary_items s ON s.event_id = e.id
+               WHERE s.rule_id = ? AND s.active = 1 ORDER BY s.added_at ASC, e.id ASC""",
+            arrayOf(ruleId.toString())
+        ).use { c ->
+            while (c.moveToNext()) out += eventFromCursor(c)
+        }
+        return out
+    }
+
+    fun getActiveSummaryRuleIds(): List<Long> {
+        val out = mutableListOf<Long>()
+        readableDatabase.rawQuery("SELECT DISTINCT rule_id FROM summary_items WHERE active = 1 ORDER BY rule_id ASC", null).use { c ->
+            while (c.moveToNext()) out += c.getLong(0)
+        }
+        return out
+    }
+
+    fun getSummaryRuleName(ruleId: Long): String {
+        readableDatabase.rawQuery("SELECT rule_name FROM summary_items WHERE rule_id = ? ORDER BY added_at DESC LIMIT 1", arrayOf(ruleId.toString())).use { c ->
+            if (c.moveToFirst()) return c.getString(0) ?: ""
+        }
+        return ""
+    }
+
+    fun clearSummaryItems(ruleId: Long, clearedAt: Long): Int {
+        val cv = ContentValues().apply {
+            put("active", 0)
+            put("cleared_at", clearedAt)
+        }
+        return writableDatabase.update("summary_items", cv, "rule_id = ? AND active = 1", arrayOf(ruleId.toString()))
+    }
+
+    fun hasActiveSummary(ruleId: Long): Boolean {
+        readableDatabase.rawQuery("SELECT 1 FROM summary_items WHERE rule_id = ? AND active = 1 LIMIT 1", arrayOf(ruleId.toString())).use { c ->
+            return c.moveToFirst()
+        }
     }
 
     fun countEvents(): Long {
@@ -338,18 +425,29 @@ class HushDatabase(context: Context) : SQLiteOpenHelper(context.applicationConte
     }
 
     fun deleteAllEvents() {
+        writableDatabase.delete("summary_items", null, null)
         writableDatabase.delete("events", null, null)
         writableDatabase.delete("digests", null, null)
         writableDatabase.delete("reminders", null, null)
     }
 
-    /** Returns the number of deleted rows. Pending digest items and active snoozes are preserved. */
-    fun purgeOlderThan(cutoff: Long): Int {
-        val keep = "NOT (decision = '${Decisions.COMPRESSED}' AND outcome = '${Outcomes.HELD}') " +
-            "AND NOT (decision = '${Decisions.SNOOZED}' AND snooze_until > ${System.currentTimeMillis()}) " +
-            "AND NOT (decision = '${Decisions.REMINDING}' AND outcome = '${Outcomes.ACTIVE}')"
-        return writableDatabase.delete("events", "logged_at < ? AND $keep", arrayOf(cutoff.toString()))
+    private fun purgeKeepClause(now: Long = System.currentTimeMillis()): String =
+        "NOT (decision = '${Decisions.COMPRESSED}' AND outcome = '${Outcomes.HELD}') " +
+            "AND NOT (decision = '${Decisions.SNOOZED}' AND snooze_until > $now) " +
+            "AND NOT (decision = '${Decisions.REMINDING}' AND outcome = '${Outcomes.ACTIVE}') " +
+            "AND NOT EXISTS (SELECT 1 FROM summary_items si WHERE si.event_id = events.id AND si.active = 1)"
+
+    /** True when a retention purge would actually remove something (so we only snapshot when needed). */
+    fun hasPurgeableOlderThan(cutoff: Long): Boolean {
+        readableDatabase.rawQuery(
+            "SELECT 1 FROM events WHERE logged_at < ? AND ${purgeKeepClause()} LIMIT 1",
+            arrayOf(cutoff.toString())
+        ).use { return it.moveToFirst() }
     }
+
+    /** Returns the number of deleted rows. Pending digest items, active snoozes, reminders and live-summary items are preserved. */
+    fun purgeOlderThan(cutoff: Long): Int =
+        writableDatabase.delete("events", "logged_at < ? AND ${purgeKeepClause()}", arrayOf(cutoff.toString()))
 
     /** Outstanding snoozes keyed by notification key, used by the listener to detect returned notifications. */
     fun getOutstandingSnoozes(): Map<String, Long> {
@@ -829,7 +927,7 @@ class HushDatabase(context: Context) : SQLiteOpenHelper(context.applicationConte
 
     companion object {
         const val DB_NAME = "hushline.db"
-        const val DB_VERSION = 2
+        const val DB_VERSION = 3
     }
 }
 

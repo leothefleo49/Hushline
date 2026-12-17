@@ -9,6 +9,8 @@ import android.provider.Settings
 
 object NotificationChannels {
     const val MIRROR = "hush_mirror"
+    const val SUMMARY = "hush_live_summary"
+    const val UPDATES = "hush_updates"
     const val DIGEST = "hush_digest"
     const val OTP = "hush_otp"
     const val ALERT_ALARM = "hush_alert_alarm"
@@ -30,6 +32,20 @@ object NotificationChannels {
             setSound(null, null)
             enableVibration(false)
             setShowBadge(false)
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
+        }
+        val summary = NotificationChannel(SUMMARY, "Live summaries", NotificationManager.IMPORTANCE_LOW).apply {
+            description = "One live, silent grouped card collecting matching notifications with counts and types."
+            setSound(null, null)
+            enableVibration(false)
+            setShowBadge(false)
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
+        }
+        val updates = NotificationChannel(UPDATES, "App updates", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "One notification when a new Hushline build from GitHub has been downloaded and verified."
+            setSound(null, null)
+            enableVibration(false)
+            setShowBadge(true)
             lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
         }
         val digest = NotificationChannel(DIGEST, "Digests", NotificationManager.IMPORTANCE_DEFAULT).apply {
@@ -66,6 +82,6 @@ object NotificationChannels {
             enableVibration(false)
             lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
         }
-        nm.createNotificationChannels(listOf(mirror, otp, digest, alarm, chime, silent))
+        nm.createNotificationChannels(listOf(mirror, summary, updates, otp, digest, alarm, chime, silent))
     }
 }

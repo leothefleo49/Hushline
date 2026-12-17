@@ -74,6 +74,18 @@ class HushActionReceiver : BroadcastReceiver() {
                 val nid = intent.getIntExtra(MirrorPoster.EXTRA_DIGEST_NOTIFICATION_ID, 0)
                 if (nid != 0) MirrorPoster.cancel(context, nid)
             }
+            MirrorPoster.ACTION_SUMMARY_CLEAR -> {
+                val ruleId = intent.getLongExtra(MirrorPoster.EXTRA_SUMMARY_RULE_ID, 0L)
+                val nid = intent.getIntExtra(MirrorPoster.EXTRA_SUMMARY_NOTIFICATION_ID, 0)
+                if (nid != 0) MirrorPoster.cancel(context, nid)
+                if (ruleId > 0L) {
+                    val pending = goAsync()
+                    app.io.execute {
+                        runCatching { LiveSummaryManager.clear(app, ruleId) }
+                        pending.finish()
+                    }
+                }
+            }
         }
     }
 
@@ -155,8 +167,12 @@ class BootReceiver : BroadcastReceiver() {
         val app = HushApp.get(context)
         val pending = goAsync()
         app.io.execute {
+            runCatching { UpdateScheduler.sync(app) }
+            runCatching { com.leothefleo49.hushline.data.DataSafety.autoBackupIfDue(app) }
             runCatching { AlarmScheduler.rescheduleAll(app) }
             runCatching { DigestManager.flushDue(app) }
+            runCatching { LiveSummaryManager.refreshAll(app) }
+            runCatching { UpdateManager.checkInBackground(app, manual = false) }
             pending.finish()
         }
     }

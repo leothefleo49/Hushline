@@ -1,6 +1,6 @@
 # Architecture
 
-Hushline is deliberately small: native Android views, one bound `NotificationListenerService`, one single-thread IO executor, and SQLite. No web runtime, no DI framework, no network stack.
+Hushline is deliberately small: native Android views, one bound `NotificationListenerService`, one single-thread IO executor, and SQLite. No web runtime, no DI framework. The only network code is a small `HttpURLConnection` GitHub release updater on its own thread.
 
 ## High-level flow
 
@@ -26,6 +26,7 @@ HushNotificationListener.onNotificationPosted (main thread)
         ├─ insert LogEvent (SQLite) + capture event id
         ├─ post mirror / digest entry / OTP card / custom-sound alert / reminder
         ├─ send direct reply through source RemoteInput (AUTO_REPLY)
+        ├─ add to summary_items + rebuild live grouped card (LIVE_SUMMARY)
         ├─ update rule trigger counts, habit "shown"
         ├─ schedule confirmation check (+220 ms, retry once at +320 ms)
         └─ ChangeBus.notifyChanged()
@@ -74,6 +75,33 @@ Nothing touches SQLite before the cancel/snooze binder call. That matters becaus
 - the original notification is opened/swiped/removed (correlated by notification key),
 - history is deleted.
 
+### Live summary groups
+
+`ActionType.LIVE_SUMMARY` plans `PlannedAction.Summary(ruleId, ruleName, keepOriginals)`. Matching rules can use any conditions (types, importance, app, keywords, schedule, context) as filters. The listener cancels the original immediately only when `keepOriginals` is false (so the cancel-latency path and confirmation verdict behave like other suppression actions). After the event row is inserted on the IO thread, `LiveSummaryManager.add` inserts a row into `summary_items` and `MirrorPoster.postLiveSummary` posts/updates one silent ongoing notification per rule (ID `600000 + ruleId % 90000`, channel `hush_live_summary`, LOW). Its title shows the count, its summary line shows the type breakdown, and its BigText lists the newest 10 items with `HH:mm`, app, title, and preview. Formatting lives in the pure `LiveSummaryFormat` object so counts/order/truncation are unit-tested.
+
+Tapping the card or **Open summary** sends `MainActivity` `EXTRA_OPEN_SUMMARY_RULE`, which selects the Log tab with a `summaryRuleId` filter; the banner shows active count, **Clear summary**, and **Exit summary view**. Clearing (`ACTION_SUMMARY_CLEAR` or in-app) marks `summary_items.active = 0` and cancels the card; event rows are never deleted. Active summaries are rebuilt on listener connect, boot, app resume, and after process death (`LiveSummaryManager.refreshAll`). Events currently active in a summary are protected from retention purges. If the summary notification itself cannot be posted, the event remains in the summary list and the log detail notes why. VIP breakthrough turns a move-originals summary into `BREAKTHROUGH`; a keep-originals overview is unaffected. Urgent breakthrough is honored only when originals are moved.
+
+### Auto-update from GitHub
+
+`UpdateManager` runs on a dedicated single-thread daemon executor (`hushline-update`) so network I/O never blocks the listener's `hushline-io` thread. `UpdateScheduler` registers a persisted `JobScheduler` job (ID `71001`, period 15 min, `NETWORK_TYPE_ANY`) when `Prefs.autoUpdateEnabled` is true; `HushApp.onCreate` and `BootReceiver` resync it and trigger a throttled (5 min) check on app open. `UpdateJobService` calls `UpdateManager.checkInBackground` and calls `jobFinished` on the main-thread callback.
+
+Check flow:
+1. `GET https://api.github.com/repos/leothefleo49/Hushline/releases/latest` with a User-Agent and `Accept: application/vnd.github+json` (1 MB cap, 15 s connect / 20 s read timeouts). `UpdateLogic.parseLatestRelease` rejects drafts/prereleases, non-HTTPS URLs, and releases without an `.apk` asset, preferring the asset named `Hushline.apk`.
+2. If a verified APK for this exact tag is already downloaded (`Prefs.pendingUpdate*`), reuse it. Otherwise compare versions (semver tag by default) against `BuildConfig.VERSION_NAME`/`VERSION_CODE`; equal/older returns `UP_TO_DATE` and clears stale pending files.
+3. Allow only `https://github.com/leothefleo49/Hushline/releases/...` as the initial URL. Downloads follow at most 6 HTTPS redirects only to GitHub-owned hosts (`github.com`, `*.githubusercontent.com`), stream to `files/updates/download-*.tmp` while computing SHA-256, and enforce a 40 MB cap.
+4. Verify: GitHub asset `digest` (`sha256:...`) when present, APK parses via `PackageManager.getPackageArchiveInfo`, package name equals `com.leothefleo49.hushline`, `versionCode`/versionName is newer than installed, versionName matches the release tag, and the APK signing certificate SHA-256 equals the installed app's current signer (API 28+ `SigningInfo`, legacy `signatures` on API 26–27).
+5. Rename to `files/updates/Hushline-<tag>.apk`, delete other update files, persist pending path/tag/version/versionCode, and post one silent `DEFAULT`-importance notification on `hush_updates` (ID `710001`). Tapping it opens `MainActivity` with `EXTRA_INSTALL_UPDATE`, which calls `UpdateManager.installDownloaded`: check `canRequestPackageInstalls()`, open the per-app *Install unknown apps* settings if needed, otherwise expose the file through `FileProvider` (`files-path updates/`) and launch `ACTION_VIEW` with `application/vnd.android.package-archive`. Android's package installer confirms and replaces the app in place (same package + signing key), preserving data.
+6. On next process start, `reconcileAfterUpdate` clears pending state and the update notification once the installed version is at least the pending version. Pure parsing/version/digest/URL rules are covered by `UpdateLogic` unit tests.
+
+### Data safety and snapshots
+
+- **Additive-only migrations:** `onUpgrade` never drops or rewrites user tables; v2 adds `priority`, v3 adds `summary_items` via `CREATE TABLE IF NOT EXISTS` + `CREATE INDEX IF NOT EXISTS`.
+- **Pre-migration snapshot:** `HushApp.onCreate` calls `DataSafety.backupBeforeMigrationIfNeeded(context, DB_VERSION)` *before* constructing/opening `HushDatabase`. It reads raw `PRAGMA user_version` through a temporary raw `SQLiteDatabase` and, when `0 < old < new`, copies `hushline.db` plus `-wal`, `-shm`, and `-journal` sidecars into `files/backups/pre-migration-v<old>-to-v<new>/` with `meta.txt` and a `COMPLETE` marker. Existing complete snapshots are not duplicated; interrupted copies are rebuilt.
+- **Daily snapshot:** `DataSafety.autoBackupIfDue` runs on `HushApp.io` at app open, listener connect, and boot; once per local calendar day it writes `files/backups/daily-YYYY-MM-DD/` containing raw DB files and `hushline-prefs.xml` (VIP/pause/ranker prefs). `DataSafety.createSnapshot` makes timestamped snapshots for manual **Back up local data now**, `pre-clear`, `pre-retention`, and `pre-retention-choice`. Snapshots are never pruned by the app.
+- **Retention default:** `Prefs.retentionDays` defaults to 0 (forever), and a one-time `data_policy_v12` flag resets the old v1.1 default (90) to 0. If the user later explicitly selects a limited window, `DataSafety.createSnapshot(..., "pre-retention-choice")` runs immediately and `runRetentionIfDue` checks `hasPurgeableOlderThan` before snapshotting and purging. Purges preserve pending digest items, active snoozes, active reminders, and active summary items.
+- **Manual clear:** `Clear active log` calls `DataSafety.createSnapshot(app, "pre-clear")` before `deleteAllEvents`/habit clearing; events in a safety snapshot remain recoverable even after active-log clearing.
+- **Limits:** internal `files/backups/` is removed by uninstall or Android *Clear storage*; off-device copies rely on the existing export/share flow.
+
 ### Mirrors & actions
 
 `MirrorPoster` creates Hushline's channels once and posts:
@@ -81,6 +109,8 @@ Nothing touches SQLite before the cancel/snooze binder call. That matters becaus
 | Channel | Importance | Behaviour |
 | --- | --- | --- |
 | `hush_mirror` | LOW | Silent copies: Mute, Redact, Autopilot, Cooldown mirrors, Restore |
+| `hush_live_summary` | LOW | Silent, ongoing grouped summary card per live-summary rule (count + type breakdown + newest items) |
+| `hush_updates` | DEFAULT (silent) | One notification when a verified Hushline update APK is downloaded and ready to install |
 | `hush_otp` | LOW | Silent tap-to-copy code cards |
 | `hush_digest` | DEFAULT | One batched digest alert |
 | `hush_alert_alarm` | HIGH | Custom alert/reminder with alarm sound + vibration |
@@ -104,20 +134,22 @@ All channels use `VISIBILITY_PRIVATE` on the lock screen. Original notification 
 
 ## Data storage
 
-`HushDatabase` (SQLiteOpenHelper, version 2) owns five tables:
+`HushDatabase` (SQLiteOpenHelper, version 3) owns six tables:
 
 - **rules** — name, enabled, `conditions_json`, `action_json`, timestamps, trigger count, last triggered, and `priority` (added in v2; existing rules migrated to `priority = id`).
 - **events** — 52 columns covering notification snapshot, alert profile, neural scores, decision/outcome, confirmation/timing, snooze, batch, removal, follow-up, feedback, detail, restored (the exports flatten these into 59 JSON fields / 57 CSV columns with derived labels). Indexed on `logged_at`, `pkg`, `notif_key`, `decision`, `batch_id`, `rule_id`.
+- **summary_items** — event_id (PK), rule_id, rule_name, added_at, active, cleared_at; added in v3 (`CREATE TABLE IF NOT EXISTS`), indexed on `(rule_id, active)`. Clearing a summary flips `active` to 0; rows are kept.
 - **digests** — id, rule, release time, status, released time.
 - **reminders** — event, notification key, package, alert ID, title/text, interval, next time, active, sound, rule name.
 - **app_stats** — `(pkg, hour)` primary key with `shown`, `engaged`, `ignored` counters; loaded into `HabitStore` at startup and persisted asynchronously on change.
 
-Retention: `HushApp.runRetentionIfDue()` runs at most once per hour and purges events older than the configured retention while preserving pending digest items, active snoozes, and active reminders. History deletion removes events, digests, reminders, habit stats, cooldown prefs, and Hushline notifications; rules and learned ranker weights remain.
+Migration policy: `onUpgrade` is additive-only (`ADD COLUMN`, `CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, backfills) and never drops/deletes user data. DB v1→v2 added `priority = id`; v2→v3 created `summary_items`. `DataSafety` snapshots the raw DB + prefs before migration and daily (see "Data safety and snapshots"). Retention: default is 0 = forever (`data_policy_v12` resets the old default); `HushApp.runRetentionIfDue()` runs at most once per hour and, when a limited window is explicitly chosen, snapshots first and purges events older than the window while preserving pending digest items, active snoozes, active reminders, and active summary items. Manual **Clear active log** takes a `pre-clear` snapshot, then removes active events, summary_items, digests, reminders, habit stats, cooldown prefs, and Hushline notifications; rules, ranker weights, and safety snapshots remain.
 
 ## Threading model
 
 - Main thread: listener callbacks' latency-critical prefix, UI, notification posting (from managers/receivers).
-- `HushApp.io`: a single daemon thread (`hushline-io`) for all SQLite writes/reads, habit persistence, digest construction, reminders, mirror posting after the cancel call, confirmation checks, and exports.
+- `HushApp.io`: a single daemon thread (`hushline-io`) for all SQLite writes/reads, habit persistence, digest construction, reminders, mirror/live-summary posting after the cancel call, confirmation checks, exports, and `DataSafety` DB copies.
+- `UpdateManager`'s `hushline-update` daemon executor is separate from `hushline-io`, so GitHub API calls and APK downloads (tens of seconds) never delay notification processing or DB work. `UpdateJobService` runs `onStartJob` on the main thread, dispatches the network work to that executor, and calls `jobFinished` from the main-thread result callback.
 - HabitStore counters are synchronized in memory and persisted by posting to the IO executor; `NeuralEngine` reads a synchronized snapshot cheaply.
 - `ChangeBus` posts invalidation events to the main looper; visible fragments reload on resume and on change.
 
@@ -129,7 +161,7 @@ Retention: `HushApp.runRetentionIfDue()` runs at most once per hour and purges e
 4. **Type classifier** (NotificationClassifier): 23 types in deliberate precedence; `SENSITIVE` redaction first, then missed call/call/OTP/alarm, declared/neural promo, MessagingStyle → message/group, social engagement, calendar, reminder, delivery, travel, security, health, transaction, news, promo, navigation, media, download, email, `msg` category, known chat packages, system, remote input, neural fallback.
 5. **Group-chat detection**: explicit `EXTRA_IS_GROUP_CONVERSATION`, multiple distinct senders, or `Sender:` prefix inside a chat context (MessagingStyle, chat package, or `msg` category). Bundle summaries (`FLAG_GROUP_SUMMARY`) are skipped before logging.
 6. **OTP extraction**: numeric 4–8 digits (and `NNN-NNN`) with code/verification wording unless promo wording is present; alphanumeric codes only with strong verification wording, after stripping URLs/emails, and never from coupon/promo phrases. Codes are never stored in the log.
-7. **Reply actions**: `NotificationReply` extracts free-form RemoteInput actions for the 11th action type (`AUTO_REPLY`), logging `SENT` or `FAILED` with a reason.
+7. **Reply actions**: `NotificationReply` extracts free-form RemoteInput actions for the `AUTO_REPLY` action type, logging `SENT` or `FAILED` with a reason. Live summaries (`LIVE_SUMMARY`) use the already-classified event type and do not add parser logic.
 
 ## Rule engine
 
@@ -140,7 +172,7 @@ Retention: `HushApp.runRetentionIfDue()` runs at most once per hour and purges e
 - Autopilot runs only when no rule matched and resurfaced snoozes bypass it. Guardrails: skip ongoing, CALL, MISSED_CALL, ALARM, OTP, SECURITY, HEALTH; skip high urgency / urgent wording / direct `@` mentions; skip strong human messages; stricter while screen is on (threshold × 0.85). VIP passes skip Autopilot entirely.
 - Extended device conditions (`wifiSsid`, `audioDeviceName`, location radius) are ANDed with the rest of the condition set and fail safely when a signal is unavailable.
 - Custom alert sounds: `RuleAction.alertSound` is `"alarm"`, `"chime"`, `"silent"`, or `"custom:<uri>"`; `MirrorPoster.channelForSound` lazily creates/reuses a HIGH channel keyed by URI hash. `ReminderRecord` persists the full sound string so repeated reminders reuse the same custom channel.
-- Action labels: `Decisions.REPLIED` / `Outcomes.SENT` are included in log chips and exports; `AUTO_REPLY` rules are not suppression actions and never affect cancel timing verdicts.
+- Action labels: `Decisions.REPLIED` / `Outcomes.SENT` are included in log chips and exports; `AUTO_REPLY` rules are not suppression actions and never affect cancel timing verdicts. `Decisions.LIVE_SUMMARY` / `Outcomes.GROUPED` are included in the `Summaries` chip and exports; `LIVE_SUMMARY` counts as suppression for urgent-breakthrough and timing only when `summaryKeepOriginals` is false. VIP breakthrough turns a move-originals summary into `BREAKTHROUGH`; keep-originals overviews are unaffected. When multiple rules could match, first-match ordering decides which one owns the notification (so put a live-summary rule above broader digest/block rules to collect a slice first).
 
 ## Extension points
 
@@ -154,6 +186,8 @@ Retention: `HushApp.runRetentionIfDue()` runs at most once per hour and purges e
 - No exported activities except the launcher `MainActivity`; `RuleEditorActivity`, `EventDetailActivity`, `CopyCodeActivity`, `HushActionReceiver`, `AlarmReceiver` are non-exported.
 - The notification listener is protected by `BIND_NOTIFICATION_LISTENER_SERVICE`.
 - `BootReceiver` is exported because system broadcasts require it; it only reschedules local alarms and flushes queues.
-- FileProvider is non-exported and exposes only `cache/exports/`; share URIs grant temporary read permission.
+- FileProvider is non-exported and exposes only `cache/exports/` (temporary share URIs) and `files/updates/` (the verified update APK for Android's installer via a one-shot read grant).
+- `UpdateJobService` is non-exported and protected by `android.permission.BIND_JOB_SERVICE`. The updater accepts only HTTPS GitHub URLs, caps downloads at 40 MB, verifies GitHub's SHA-256 digest, version, package name, and signing-certificate match before offering an APK, and never installs silently.
+- The manifest now declares `INTERNET` (updater only), `REQUEST_INSTALL_PACKAGES` (installer handoff only), plus the optional location/Wi-Fi permissions; it declares no SMS, contacts, storage, camera, microphone, or accessibility permissions.
 - `CopyCodeActivity` receives the code via an explicit intent to a non-exported activity; the code is not logged, not stored in the DB, and not backed up.
-- `allowBackup=false` plus full data-extraction exclusions keep logs, rules, and model weights off cloud backups.
+- `allowBackup=false` plus full data-extraction exclusions keep logs, rules, local snapshots, and model weights off cloud backups. Auto-update checks send no app/notification data; local safety snapshots stay in `files/backups/`.

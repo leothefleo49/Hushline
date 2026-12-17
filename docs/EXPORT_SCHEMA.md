@@ -183,6 +183,7 @@ These are **what the source requested**, not proof that audio was physically emi
 | `OTP_EXTRACTED` | OTP rule matched; code card outcome recorded separately |
 | `AUTOPILOT` | No rule matched; Autopilot held it silently based on low predicted engagement |
 | `REPLIED` | Auto-reply rule matched; a quick reply was sent (or attempted) through the source notification's RemoteInput direct-reply action. Check `outcome` (`SENT` vs `FAILED`) |
+| `LIVE_SUMMARY` | Live-summary rule matched; the item was added to one silent grouped card. `outcome=GROUPED` once removal is confirmed, or `GROUPED` immediately with `timingVerdict=NOT_APPLICABLE` when the rule keeps originals in the shade. Check `ruleId`/`ruleName` to see which live summary owns it; `detail` says `Moved into live summary group` or `Added to live summary; original left in shade` |
 | `RESTORED` | Reserved constant (restoration is represented by `restored=true` on the original event) |
 
 #### Outcome values
@@ -202,6 +203,7 @@ These are **what the source requested**, not proof that audio was physically emi
 | `STOPPED` | Reminder stopped (dismiss/open/original removed) |
 | `RESURFACED` | Older snoozed event returned; a new `RESUMED` event logs the return itself |
 | `SENT` | Auto-reply was handed to the source app's RemoteInput PendingIntent successfully |
+| `GROUPED` | Item is in a `LIVE_SUMMARY` group (`outcomeLabel` = "In live summary"); for move-originals rules, confirmation follows the normal removal check. Clearing a summary does not change the event's outcome |
 
 ### Confirmation & timing audit
 
@@ -362,5 +364,5 @@ jq -c 'select(.package=="com.whatsapp" and .suppressionConfirmed==1)
 
 - `detail` may contain a digest batch explanation or rule text; verification codes are **not** written to the log or exports.
 - `title`, `text`, and sender fields contain notification content as delivered to Hushline's listener (Android 15+ redacts sensitive content before delivery).
-- Exports are generated locally and written only where you choose. Hushline has no network code and no `INTERNET` permission.
+- Exports are generated locally and written only where you choose; the export code never uses the network. Hushline's only network use is the opt-out GitHub auto-updater (release metadata + verified APK download); no export data, logs, rules, or notification content is ever uploaded.
 - History retention (7/30/90/365 days or forever) auto-purges old events while preserving active digests, snoozes, and reminders. Manual history deletion removes everything immediately.

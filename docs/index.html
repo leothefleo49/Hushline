@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hushline — Download for Android</title>
-<meta name="description" content="Hushline: local-first Android notification manager with a tiny on-device neural network, rule engine, audit trail, and exports. Download the latest APK.">
+<meta name="description" content="Hushline: local-first Android notification manager with live summary groups, GitHub auto-updates, a tiny on-device neural network, rule engine, audit trail, and exports that are kept forever by default. Download the latest APK.">
 <meta name="theme-color" content="#0F766E">
 <style>
   :root { --bg:#0a1413; --card:#11201e; --line:#21403b; --text:#e8f3f0; --muted:#9db8b3; --brand:#5eead4; --brand2:#0f766e; --amber:#fbbf24; }
@@ -65,9 +65,9 @@
 
   <div class="hero">
     <div>
-      <span class="badge">v1.1.0 · Android 8.0+ · 1.7 MB</span>
+      <span class="badge">v1.2.0 · Android 8.0+ · ~1.75 MB</span>
       <h2>Your notifications, <span>finally under control.</span></h2>
-      <p class="lead">A local-first Android notification manager with a 2.8 KB on-device neural network, an 11-action rule engine, habit personalization, a complete audit trail, and JSONL / JSON / CSV exports. <strong>No internet permission.</strong></p>
+      <p class="lead">A local-first Android notification manager with <strong>live summary groups</strong>, a <strong>2.8 KB on-device neural network</strong>, a 12-action rule engine, habit personalization, a complete audit trail, and JSONL / JSON / CSV exports. <strong>Logs are kept forever by default</strong>, upgrades snapshot your database first, and the built-in GitHub updater verifies every new build before offering it. No ads, trackers, accounts, or telemetry.</p>
       <div class="cta">
         <a class="btn" href="https://github.com/leothefleo49/Hushline/releases/latest/download/Hushline.apk">
           <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
@@ -85,26 +85,26 @@
   </div>
 
   <section>
-    <h3>New in 1.1.0</h3>
+    <h3>New in 1.2.0</h3>
     <div class="grid">
-      <div class="card"><h4>Auto-reply (11th action)</h4><p>Quick-reply through the notification's own direct-reply action — no SMS permission. Works when headphones/car audio connect; logs Reply sent or Reply failed.</p></div>
-      <div class="card"><h4>Custom alert sounds</h4><p>Pick any system alarm/notification sound for Hushline alerts and reminders, alongside built-in alarm, chime, and silent popup options.</p></div>
-      <div class="card"><h4>Wi-Fi, audio &amp; location rules</h4><p>Match an exact Wi-Fi network, a connected headphone/car audio name, or within a radius of a place — with one-tap “Use current” buttons.</p></div>
-      <div class="card"><h4>VIP breakthrough</h4><p>People, chats, or words that always bypass rules and Autopilot. The log records which VIP matched and which rule stepped aside.</p></div>
-      <div class="card"><h4>Global Pause</h4><p>Pause rules and Autopilot for 15m / 1h / 4h / until tomorrow 8 AM. Notifications pass through; scheduled digests and reminders wait.</p></div>
-      <div class="card"><h4>Rule ordering &amp; restore</h4><p>Move rules up/down to set first-match priority. Back up rules to JSON and restore them from a backup file.</p></div>
+      <div class="card"><h4>Live summary groups (12th action)</h4><p>Collect any filtered slice — by type, importance, app, keywords, schedule, or custom rule — into <strong>one silent live card</strong> showing how many arrived, which types, and when. Tap it to open the filtered list inside Hushline. Optionally leave originals in the shade for an overview-only card.</p></div>
+      <div class="card"><h4>Auto-update from GitHub</h4><p>Checks releases about every 15 minutes (and on app open), downloads new builds on a dedicated thread, verifies GitHub's SHA-256 + Hushline's signing key + version, then notifies you to install with one tap. Updates keep all data. Can be switched off in Settings.</p></div>
+      <div class="card"><h4>Never-lose-logs data safety</h4><p>Logs are <strong>kept forever by default</strong> (one-time reset of the old 90-day default). Additive-only migrations; a raw DB + prefs snapshot is saved <strong>before every upgrade</strong> and <strong>once a day</strong>, plus before any manual clear or optional retention purge. Snapshots are never auto-deleted.</p></div>
+      <div class="card"><h4>Auto-reply (RemoteInput)</h4><p>Quick-reply through the notification's own direct-reply action — no SMS permission. Works when headphones/car audio connect; logs Reply sent or Reply failed.</p></div>
+      <div class="card"><h4>Custom sounds, VIP &amp; Pause</h4><p>Pick custom alert sounds, set a VIP breakthrough list, match Wi-Fi/audio/location, and pause everything for 15m / 1h / 4h / until tomorrow 8 AM.</p></div>
+      <div class="card"><h4>Rule ordering &amp; restore</h4><p>Move rules up/down to set first-match priority. Back up rules to JSON and restore them from a backup file. Now 14 templates, including two live-summary starters.</p></div>
     </div>
   </section>
 
   <section>
     <h3>What it does</h3>
     <div class="grid">
-      <div class="card"><h4>11 actions</h4><p>Block, Dismiss, Mute (silent copy), Redact, Snooze, Compress &amp; batch digest, Cooldown, Custom alert, Remind me, Auto-reply, Extract verification code.</p></div>
+      <div class="card"><h4>12 actions</h4><p>Block, Dismiss, Mute (silent copy), Redact, Snooze, Compress &amp; batch digest, Cooldown, Custom alert, Remind me, Auto-reply, <strong>Live summary</strong>, Extract verification code.</p></div>
       <div class="card"><h4>Tiny on-device AI</h4><p>177 → 16 → 5 quantized MLP: 2,933 parameters, 2,912 bytes of int8 weights. Scores urgency, importance, promo, human, and transactional signals.</p></div>
       <div class="card"><h4>Learns your habits</h4><p>Per-app/hour engagement stats + an online personal ranker trained by opens, swipes, mirror taps, and Important / Not-important feedback.</p></div>
       <div class="card"><h4>Autopilot (opt-in)</h4><p>Holds only low-signal, non-urgent notifications when no rule matches. Calls, alarms, OTPs, security, health, ongoing, mentions, urgent items, and VIPs pass.</p></div>
-      <div class="card"><h4>Auditable outcomes</h4><p>Records the source's requested sound/vibration/popup, cancel latency, callback lag, removal confirmation, and an honest timing verdict.</p></div>
-      <div class="card"><h4>Real exports</h4><p>JSON Lines (59 fields/event), JSON, and CSV (57 columns). Save via Android's file picker or share to another app. Rules backup/restore too.</p></div>
+      <div class="card"><h4>Auditable &amp; permanent</h4><p>Records the source's requested sound/vibration/popup, cancel latency, callback lag, removal confirmation, and an honest timing verdict. Logs stay in SQLite forever unless you explicitly choose otherwise — and even then a safety snapshot is saved first.</p></div>
+      <div class="card"><h4>Real exports, local-first</h4><p>JSON Lines (59 fields/event), JSON, and CSV (57 columns) via file picker or share. Rules backup/restore too. Network is used only for GitHub update checks; no notification, log, or personal data leaves your phone.</p></div>
     </div>
   </section>
 
@@ -112,11 +112,12 @@
     <h3>Screenshots</h3>
     <div class="shots">
       <figure><img src="screenshots/today.png" alt="Hushline Today screen"><figcaption>Today — protection, stats, Pause, Autopilot</figcaption></figure>
+      <figure><img src="screenshots/summary.png" alt="Hushline live summary list"><figcaption>Live summary — tap the card to open the filtered list</figcaption></figure>
       <figure><img src="screenshots/log.png" alt="Hushline notification log"><figcaption>Every decision, filterable and exportable</figcaption></figure>
-      <figure><img src="screenshots/audit.png" alt="Hushline auto-reply audit"><figcaption>Audit detail — auto-reply, timing, neural scores</figcaption></figure>
-      <figure><img src="screenshots/rules.png" alt="Hushline rules"><figcaption>Rules with one-tap reordering</figcaption></figure>
+      <figure><img src="screenshots/audit.png" alt="Hushline event audit"><figcaption>Audit detail — timing, neural scores, outcome</figcaption></figure>
+      <figure><img src="screenshots/rules.png" alt="Hushline rules"><figcaption>Rules with one-tap reordering and 14 templates</figcaption></figure>
       <figure><img src="screenshots/insights.png" alt="Hushline insights"><figcaption>Insights — model stats &amp; your rhythm</figcaption></figure>
-      <figure><img src="screenshots/settings.png" alt="Hushline settings"><figcaption>Access, intelligence, privacy, data</figcaption></figure>
+      <figure><img src="screenshots/settings.png" alt="Hushline settings"><figcaption>Auto-updates, permanent logs, safety backups</figcaption></figure>
     </div>
   </section>
 
@@ -129,6 +130,7 @@
         <li>Open <strong>Hushline</strong> → <strong>Enable notification access</strong> → allow Hushline.</li>
         <li>Allow <strong>Hushline notifications</strong> (needed for silent copies, digests, code cards, and alerts).</li>
         <li>Optional: grant <strong>Alarms &amp; reminders</strong> access for exact timings, exclude Hushline from battery optimization on aggressive OEMs, enable Autopilot, or start from a template.</li>
+        <li>Updates: automatic checks are on by default. When a new verified build is downloaded, tap its notification or <strong>Settings → Install update</strong>; allow “Install unknown apps” for Hushline the first time, then confirm Android's install prompt. Your rules, logs, backups, and settings are kept. You can switch automatic checks off in Settings → App updates.</li>
       </ol>
     </div>
   </section>
@@ -136,7 +138,7 @@
   <section>
     <h3>Honest platform notes</h3>
     <div class="note">
-      <strong>Android starts alert sounds before third-party listeners are called.</strong> Hushline cancels inside the callback before any disk I/O, cutting the alert off and removing the popup, then records an honest timing verdict — but no ordinary third-party app can guarantee zero onset. On Android 15+, Android hides OTP notification text from third-party listeners; Hushline labels these “Hidden by Android” instead of guessing (optional ADB app-op documented in the README). Auto-reply only works when the source app provides a standard direct-reply action; otherwise nothing is sent and the log reports Reply failed. Hushline has <strong>no INTERNET permission</strong>; everything stays on your phone unless you export it.
+      <strong>Android starts alert sounds before third-party listeners are called.</strong> Hushline cancels inside the callback before any disk I/O, cutting the alert off and removing the popup, then records an honest timing verdict — but no ordinary third-party app can guarantee zero onset. On Android 15+, Android hides OTP notification text from third-party listeners; Hushline labels these “Hidden by Android” instead of guessing (optional ADB app-op documented in the README). Auto-reply only works when the source app provides a standard direct-reply action; otherwise nothing is sent and the log reports Reply failed. Live summaries are Hushline's own silent card (LOW channel) that groups notifications you filter with a rule; clearing a summary never deletes logged events. The GitHub updater is the only network use — no app data is uploaded — and Android still asks you to confirm each update (a sideloaded app cannot silently replace itself). Local safety snapshots are never auto-deleted, but uninstalling or clearing app storage removes them; export to a file for an off-device archive.
     </div>
   </section>
 

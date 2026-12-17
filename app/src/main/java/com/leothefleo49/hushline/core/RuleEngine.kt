@@ -90,7 +90,9 @@ object RuleEngine {
             if (!rule.enabled) continue
             if (!matchesConditions(rule.conditions, snapshot, analysis, ctx, now)) continue
             val action = rule.action
-            if (action.urgentBreakthrough && ActionType.isSuppress(action.type) &&
+            val suppressLike = ActionType.isSuppress(action.type) ||
+                (action.type == ActionType.LIVE_SUMMARY && !action.summaryKeepOriginals)
+            if (action.urgentBreakthrough && suppressLike &&
                 UrgentGate.qualifies(snapshot, analysis)
             ) {
                 return PlannedAction.Allow(
@@ -148,6 +150,12 @@ object RuleEngine {
                     ruleId = rule.id, ruleName = rule.name,
                 )
                 ActionType.AUTO_REPLY -> return PlannedAction.Reply(action.replyText.trim(), rule.id, rule.name)
+                ActionType.LIVE_SUMMARY -> return PlannedAction.Summary(
+                    ruleId = rule.id,
+                    ruleName = rule.name,
+                    keepOriginals = action.summaryKeepOriginals,
+                    detail = if (action.summaryKeepOriginals) "Added to live summary; original left in shade" else "Moved into live summary group",
+                )
                 ActionType.EXTRACT_OTP -> return PlannedAction.ExtractOtp(rule.id, rule.name)
             }
         }
@@ -351,6 +359,7 @@ object RuleDescriber {
             ActionType.ALERT -> "Custom alert · ${soundLabel(a.alertSound)}"
             ActionType.REMIND -> "Remind every ${Format.durationMinutesLabel(a.minutes)} · ${soundLabel(a.alertSound)}"
             ActionType.AUTO_REPLY -> "Auto-reply: “${a.replyText.take(48).ifBlank { "(no reply text)" }}${if (a.replyText.length > 48) "…" else ""}”"
+            ActionType.LIVE_SUMMARY -> if (a.summaryKeepOriginals) "Live summary group · originals stay in shade" else "Live summary group · one silent grouped card"
             ActionType.EXTRACT_OTP -> "Extract code as silent tap-to-copy card"
         }
         return if (a.urgentBreakthrough && ActionType.isSuppress(a.type)) "$base · lets urgent through" else base

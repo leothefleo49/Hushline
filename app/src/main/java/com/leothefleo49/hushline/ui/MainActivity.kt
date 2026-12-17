@@ -13,6 +13,7 @@ import com.leothefleo49.hushline.ChangeBus
 import com.leothefleo49.hushline.HushApp
 import com.leothefleo49.hushline.R
 import com.leothefleo49.hushline.service.DigestManager
+import com.leothefleo49.hushline.service.LiveSummaryManager
 import com.leothefleo49.hushline.service.MirrorPoster
 import com.leothefleo49.hushline.service.NotificationChannels
 import com.leothefleo49.hushline.service.ReminderManager
@@ -123,6 +124,12 @@ class MainActivity : BaseActivity() {
         (supportFragmentManager.findFragmentByTag(TAG_LOG) as? LogFragment)?.setSearch(label)
     }
 
+    fun openSummary(ruleId: Long, ruleName: String) {
+        bottomNav.selectedItemId = R.id.nav_log
+        ensureVisibleFragment()
+        (supportFragmentManager.findFragmentByTag(TAG_LOG) as? LogFragment)?.setSummaryFilter(ruleId, ruleName)
+    }
+
     fun requestPostNotifications() {
         if (Build.VERSION.SDK_INT >= 33 && !SystemUi.hasPostPermission(this)) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -137,6 +144,20 @@ class MainActivity : BaseActivity() {
         if (eventId > 0) {
             intent.removeExtra("open_event")
             startActivity(EventDetailActivity.intent(this, eventId))
+            return
+        }
+        if (intent.getBooleanExtra(com.leothefleo49.hushline.service.UpdateManager.EXTRA_INSTALL_UPDATE, false)) {
+            intent.removeExtra(com.leothefleo49.hushline.service.UpdateManager.EXTRA_INSTALL_UPDATE)
+            com.leothefleo49.hushline.service.UpdateManager.installDownloaded(this)
+            return
+        }
+        val summaryRule = intent.getLongExtra(MirrorPoster.EXTRA_OPEN_SUMMARY_RULE, 0L)
+        if (summaryRule > 0L) {
+            val name = intent.getStringExtra(MirrorPoster.EXTRA_OPEN_SUMMARY_NAME) ?: "Live summary"
+            intent.removeExtra(MirrorPoster.EXTRA_OPEN_SUMMARY_RULE)
+            intent.removeExtra(MirrorPoster.EXTRA_OPEN_SUMMARY_NAME)
+            intent.removeExtra(MirrorPoster.EXTRA_OPEN_TAB)
+            openSummary(summaryRule, name)
             return
         }
         val tab = intent.getStringExtra(MirrorPoster.EXTRA_OPEN_TAB)
@@ -155,6 +176,7 @@ class MainActivity : BaseActivity() {
             runCatching { app.runRetentionIfDue() }
             runCatching { DigestManager.flushDue(app) }
             runCatching { ReminderManager.fireDue(app) }
+            runCatching { LiveSummaryManager.refreshAll(app) }
             ChangeBus.notifyChanged()
         }
     }

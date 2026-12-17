@@ -78,6 +78,7 @@ class HushNotificationListener : NotificationListenerService() {
         }
         a.io.execute {
             runCatching { a.ruleStore.refresh() }
+            runCatching { com.leothefleo49.hushline.data.DataSafety.autoBackupIfDue(a) }
             runCatching { a.runRetentionIfDue() }
             runCatching {
                 outstandingSnoozes.clear()
@@ -86,6 +87,7 @@ class HushNotificationListener : NotificationListenerService() {
             runCatching { AlarmScheduler.rescheduleAll(a) }
             runCatching { DigestManager.flushDue(a) }
             runCatching { ReminderManager.fireDue(a) }
+            runCatching { LiveSummaryManager.refreshAll(a) }
         }
         ChangeBus.notifyChanged()
     }
@@ -172,13 +174,22 @@ class HushNotificationListener : NotificationListenerService() {
                 }
             }
             val current = planned
-            if (vipMatch != null && current is PlannedAction.Suppress) {
-                planned = PlannedAction.Allow(
-                    decision = Decisions.BREAKTHROUGH,
-                    detail = "VIP breakthrough · matched “$vipMatch” · rule \"${current.ruleName}\" stepped aside",
-                    ruleId = current.ruleId,
-                    ruleName = current.ruleName,
-                )
+            if (vipMatch != null) {
+                when (current) {
+                    is PlannedAction.Suppress -> planned = PlannedAction.Allow(
+                        decision = Decisions.BREAKTHROUGH,
+                        detail = "VIP breakthrough · matched “$vipMatch” · rule \"${current.ruleName}\" stepped aside",
+                        ruleId = current.ruleId,
+                        ruleName = current.ruleName,
+                    )
+                    is PlannedAction.Summary -> if (!current.keepOriginals) planned = PlannedAction.Allow(
+                        decision = Decisions.BREAKTHROUGH,
+                        detail = "VIP breakthrough · matched “$vipMatch” · rule \"${current.ruleName}\" stepped aside",
+                        ruleId = current.ruleId,
+                        ruleName = current.ruleName,
+                    )
+                    else -> Unit
+                }
             }
         }
 
@@ -192,6 +203,7 @@ class HushNotificationListener : NotificationListenerService() {
             ?: (planned as? PlannedAction.Alert)?.ruleId?.let { id -> rules.firstOrNull { it.id == id } }
             ?: (planned as? PlannedAction.ExtractOtp)?.ruleId?.let { id -> rules.firstOrNull { it.id == id } }
             ?: (planned as? PlannedAction.Reply)?.ruleId?.let { id -> rules.firstOrNull { it.id == id } }
+            ?: (planned as? PlannedAction.Summary)?.ruleId?.let { id -> rules.firstOrNull { it.id == id } }
             ?: (planned as? PlannedAction.Allow)?.ruleId?.let { id -> rules.firstOrNull { it.id == id } }
 
         // Compose the initial decision/outcome.
@@ -207,6 +219,9 @@ class HushNotificationListener : NotificationListenerService() {
         var alertRemind = false
         var alertInterval = 0
         var replyText = ""
+        var summaryRuleId: Long? = null
+        var summaryRuleName = ""
+        var summaryKeepOriginals = false
         when (val p = planned) {
             is PlannedAction.Allow -> {
                 decision = p.decision
@@ -254,13 +269,24 @@ class HushNotificationListener : NotificationListenerService() {
                 detail = "Sending quick reply: “${p.text.take(120)}”"
                 replyText = p.text
             }
+            is PlannedAction.Summary -> {
+                decision = Decisions.LIVE_SUMMARY
+                ruleId = p.ruleId
+                ruleName = p.ruleName
+                initialOutcome = Outcomes.GROUPED
+                detail = p.detail
+                summaryRuleId = p.ruleId
+                summaryRuleName = p.ruleName
+                summaryKeepOriginals = p.keepOriginals
+            }
         }
 
         // ---- Latency-critical path: issue cancel / snooze immediately. ----
         var cancelLatencyMs = 0L
         var postLagMs = 0L
         var verdict: TimingVerdict = TimingVerdict.NOT_APPLICABLE
-        val isSuppression = planned is PlannedAction.Suppress
+        val summaryPlan = planned as? PlannedAction.Summary
+        val isSuppression = planned is PlannedAction.Suppress || (summaryPlan != null && !summaryPlan.keepOriginals)
         val issnooze = isSuppression && decision == Decisions.SNOOZED
         if (isSuppression) {
             val issuedBeforeMs = ((System.nanoTime() - t0) / 1_000_000L).coerceAtLeast(0L)
@@ -383,6 +409,9 @@ class HushNotificationListener : NotificationListenerService() {
                     resurfacedAt = callbackStart,
                     replyTarget = replyTarget,
                     replyText = capturedReplyText,
+                    summaryRuleId = summaryRuleId,
+                    summaryRuleName = summaryRuleName,
+                    summaryKeepOriginals = summaryKeepOriginals,
                 )
             }
             ChangeBus.notifyChanged()
@@ -413,6 +442,9 @@ class HushNotificationListener : NotificationListenerService() {
         resurfacedAt: Long,
         replyTarget: ReplyTarget?,
         replyText: String,
+        summaryRuleId: Long?,
+        summaryRuleName: String,
+        summaryKeepOriginals: Boolean,
     ) {
         runCatching { app.prefs.recordInference(analysis.inferenceNanos) }
         if (resurfacedKey != null) {
@@ -423,6 +455,7 @@ class HushNotificationListener : NotificationListenerService() {
             Decisions.ALLOWED, Decisions.BREAKTHROUGH, Decisions.RESUMED, Decisions.COOLDOWN_STARTED,
             Decisions.MUTED, Decisions.REDACTED, Decisions.AUTOPILOT -> true
             Decisions.COOLDOWN_HELD -> mirrorMode == MirrorMode.SILENT
+            Decisions.LIVE_SUMMARY -> summaryKeepOriginals
             else -> false
         }
         if (visible) runCatching { app.habits.recordShown(snapshot.pkg, hour) }
@@ -438,7 +471,8 @@ class HushNotificationListener : NotificationListenerService() {
         val eventId = app.db.insertEvent(event)
         if (eventId <= 0) return
         ContentIntentCache.put(eventId, contentIntent)
-        val suppressExpected = planned is PlannedAction.Suppress
+        val suppressExpected = planned is PlannedAction.Suppress ||
+            (planned is PlannedAction.Summary && !summaryKeepOriginals)
         activeEvents[snapshot.key] = ActiveEvent(
             eventId = eventId,
             decision = decision,
@@ -517,6 +551,23 @@ class HushNotificationListener : NotificationListenerService() {
                             put("detail", "Code was found but the silent card could not be posted (notifications disabled or blocked)")
                         })
                     }
+                }
+            }
+            is PlannedAction.Summary -> {
+                val rid = summaryRuleId
+                if (rid == null) {
+                    app.db.updateEvent(eventId, ContentValues().apply {
+                        put("outcome", Outcomes.FAILED)
+                        put("detail", "Live summary rule has no valid id")
+                    })
+                } else {
+                    val posted = LiveSummaryManager.add(app, eventId, rid, summaryRuleName, baseEvent.loggedAt)
+                    if (posted == null) {
+                        appendDetail(app, eventId, "Saved in summary list, but summary notification could not be posted (notifications disabled or blocked)")
+                    }
+                }
+                if (!summaryKeepOriginals) {
+                    scheduleVerification(snapshot.key, snapshot.postTime, eventId, initialVerdict, 220L)
                 }
             }
             is PlannedAction.Reply -> {
@@ -653,6 +704,7 @@ class HushNotificationListener : NotificationListenerService() {
         val finalVerdict = if (confirmed) TimingPolicy.reevaluateWithConfirmation(baseVerdict, true) else TimingVerdict.NOT_CONFIRMED
         val outcome = when {
             ev.decision == Decisions.COMPRESSED && confirmed && keepHeldWhenConfirmed -> Outcomes.HELD
+            ev.decision == Decisions.LIVE_SUMMARY && confirmed && keepHeldWhenConfirmed -> Outcomes.GROUPED
             confirmed -> Outcomes.CONFIRMED
             else -> Outcomes.FAILED
         }

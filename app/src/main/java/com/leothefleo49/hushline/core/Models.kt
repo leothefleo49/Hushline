@@ -60,6 +60,7 @@ object Decisions {
     const val AUTOPILOT = "AUTOPILOT"
     const val RESTORED = "RESTORED"
     const val REPLIED = "REPLIED"
+    const val LIVE_SUMMARY = "LIVE_SUMMARY"
 
     fun label(decision: String): String = when (decision) {
         ALLOWED -> "Allowed"
@@ -79,6 +80,7 @@ object Decisions {
         AUTOPILOT -> "Autopilot"
         RESTORED -> "Restored"
         REPLIED -> "Auto-replied"
+        LIVE_SUMMARY -> "Live summary"
         else -> decision
     }
 
@@ -106,6 +108,7 @@ object Outcomes {
     const val STOPPED = "STOPPED"
     const val RESURFACED = "RESURFACED"
     const val SENT = "SENT"
+    const val GROUPED = "GROUPED"
 
     fun label(outcome: String, decision: String = ""): String = when (outcome) {
         VISIBLE -> if (decision == Decisions.BREAKTHROUGH) "Delivered urgently" else "Delivered"
@@ -126,6 +129,7 @@ object Outcomes {
         STOPPED -> "Stopped"
         RESURFACED -> "Returned after snooze"
         SENT -> "Reply sent"
+        GROUPED -> "In live summary"
         else -> outcome
     }
 }
@@ -308,6 +312,7 @@ enum class ActionType(val label: String, val blurb: String) {
     ALERT("Custom alert", "Play a high-priority Hushline alert with sound/vibration."),
     REMIND("Remind me", "Repeat a high-priority alert until opened or dismissed."),
     AUTO_REPLY("Auto-reply", "Send a quick reply through the notification's own direct-reply action."),
+    LIVE_SUMMARY("Live summary", "Collect matching notifications in one live grouped card with counts and types."),
     EXTRACT_OTP("Extract code", "Pull out the verification code as a silent, tap-to-copy card.");
 
     companion object {
@@ -393,6 +398,8 @@ data class RuleAction(
     val urgentBreakthrough: Boolean = false,
     val alertSound: String = "alarm",
     val replyText: String = "",
+    /** For LIVE_SUMMARY: leave matching originals in the shade instead of moving them into the summary. */
+    val summaryKeepOriginals: Boolean = false,
 )
 
 data class Rule(
@@ -454,6 +461,12 @@ sealed class PlannedAction {
     ) : PlannedAction()
     data class ExtractOtp(val ruleId: Long?, val ruleName: String) : PlannedAction()
     data class Reply(val text: String, val ruleId: Long?, val ruleName: String) : PlannedAction()
+    data class Summary(
+        val ruleId: Long?,
+        val ruleName: String,
+        val keepOriginals: Boolean,
+        val detail: String = "",
+    ) : PlannedAction()
 }
 
 enum class MirrorMode { NONE, SILENT, REDACT }
@@ -519,7 +532,9 @@ data class LogEvent(
     val displayBody: String get() = if (text.isNotBlank()) text else bigText
     val type: NotificationType get() = NotificationType.fromName(typeInferred)
     val verdict: TimingVerdict get() = TimingVerdict.fromName(timingVerdict)
-    val suppressed: Boolean get() = Decisions.isSuppression(decision)
+    val suppressed: Boolean
+        get() = Decisions.isSuppression(decision) ||
+            (decision == Decisions.LIVE_SUMMARY && timingVerdict != TimingVerdict.NOT_APPLICABLE.name)
     val alertSummary: String
         get() = buildList {
             if (alertSound) add("sound")
@@ -673,6 +688,7 @@ fun RuleAction.toJson(): JSONObject = JSONObject().apply {
     put("urgentBreakthrough", urgentBreakthrough)
     put("alertSound", alertSound)
     put("replyText", replyText)
+    put("summaryKeepOriginals", summaryKeepOriginals)
 }
 
 fun ruleActionFromJson(o: JSONObject?): RuleAction {
@@ -691,6 +707,7 @@ fun ruleActionFromJson(o: JSONObject?): RuleAction {
         urgentBreakthrough = o.optBoolean("urgentBreakthrough", false),
         alertSound = sound,
         replyText = o.optString("replyText", "").take(1000),
+        summaryKeepOriginals = o.optBoolean("summaryKeepOriginals", false),
     )
 }
 

@@ -10,6 +10,7 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -22,6 +23,7 @@ import com.leothefleo49.hushline.R
 import com.leothefleo49.hushline.core.LogEvent
 import com.leothefleo49.hushline.data.LogChips
 import com.leothefleo49.hushline.data.LogFilter
+import com.leothefleo49.hushline.service.LiveSummaryManager
 
 class LogFragment : Fragment(R.layout.fragment_log), Refreshable {
 
@@ -38,6 +40,8 @@ class LogFragment : Fragment(R.layout.fragment_log), Refreshable {
     private val listener: () -> Unit = { reload() }
     private var searchRunnable: Runnable? = null
     private var list: RecyclerView? = null
+    private var summaryRuleId: Long? = null
+    private var summaryRuleName: String = ""
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -129,6 +133,44 @@ class LogFragment : Fragment(R.layout.fragment_log), Refreshable {
         view.findViewById<View>(R.id.btn_export).setOnClickListener {
             ExportDialogFragment.show(parentFragmentManager)
         }
+        view.findViewById<View>(R.id.btn_summary_exit).setOnClickListener {
+            summaryRuleId = null
+            summaryRuleName = ""
+            reload()
+        }
+        view.findViewById<View>(R.id.btn_summary_clear).setOnClickListener {
+            val rid = summaryRuleId ?: return@setOnClickListener
+            val app = HushApp.get(requireContext().applicationContext)
+            app.io.execute {
+                runCatching { LiveSummaryManager.clear(app, rid) }
+                app.mainHandler.post {
+                    if (!isAdded) return@post
+                    Toast.makeText(requireContext(), "Live summary cleared", Toast.LENGTH_SHORT).show()
+                    summaryRuleId = null
+                    summaryRuleName = ""
+                    reload()
+                }
+            }
+        }
+        reload()
+    }
+
+    fun setSummaryFilter(ruleId: Long, ruleName: String) {
+        summaryRuleId = ruleId
+        summaryRuleName = ruleName
+        search = ""
+        view?.findViewById<EditText>(R.id.edit_search)?.setText("")
+        val cg = chipGroup
+        if (cg != null) {
+            for (i in 0 until cg.childCount) {
+                val c = cg.getChildAt(i) as? Chip ?: continue
+                if (c.tag == "all" && !c.isChecked) {
+                    chipFilter = "all"
+                    c.isChecked = true
+                    break
+                }
+            }
+        }
         reload()
     }
 
@@ -183,7 +225,8 @@ class LogFragment : Fragment(R.layout.fragment_log), Refreshable {
         loading = true
         hasMore = true
         offset = 0
-        val filter = LogFilter(search = search, chip = chipFilter, limit = pageSize, offset = 0)
+        val summaryId = summaryRuleId
+        val filter = LogFilter(search = search, chip = chipFilter, limit = pageSize, offset = 0, summaryRuleId = summaryId)
         app.io.execute {
             val rows = runCatching { app.db.queryEvents(filter) }.getOrDefault(emptyList())
             val total = runCatching { app.db.countEventsFiltered(filter) }.getOrDefault(0)
@@ -195,7 +238,15 @@ class LogFragment : Fragment(R.layout.fragment_log), Refreshable {
                 adapter?.submit(rows)
                 offset = rows.size
                 hasMore = rows.size < total
+                val bar = v.findViewById<View>(R.id.summary_bar)
+                bar.visibility = if (summaryId != null) View.VISIBLE else View.GONE
+                if (summaryId != null) {
+                    v.findViewById<TextView>(R.id.tv_summary_title).text = "Live summary · $summaryRuleName"
+                    v.findViewById<TextView>(R.id.tv_summary_sub).text =
+                        "$total active item${if (total == 1) "" else "s"} · tap an item for its audit · Clear removes the summary card"
+                }
                 v.findViewById<TextView>(R.id.tv_log_count).text = when {
+                    summaryId != null -> "$total active in live summary"
                     total == 0 && !filtering -> "Every decision, auditable and exportable."
                     total == 0 -> "No events match this filter"
                     filtering -> "$total matching event${if (total == 1) "" else "s"} · newest first"
@@ -206,11 +257,16 @@ class LogFragment : Fragment(R.layout.fragment_log), Refreshable {
                 empty.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
                 rv.visibility = if (rows.isEmpty()) View.GONE else View.VISIBLE
                 if (rows.isEmpty()) {
-                    v.findViewById<TextView>(R.id.tv_log_empty_title).text =
-                        if (filtering) "Nothing matches this filter" else "No notifications logged yet"
-                    v.findViewById<TextView>(R.id.tv_log_empty_body).text =
-                        if (filtering) "Try a different search, chip, or clear the filter to see all logged notifications."
-                        else "Once notification access is enabled, every notification Hushline sees will be logged here with its type, neural scores, decision, and removal outcome."
+                    v.findViewById<TextView>(R.id.tv_log_empty_title).text = when {
+                        summaryId != null && !filtering -> "This live summary is empty"
+                        filtering -> "Nothing matches this filter"
+                        else -> "No notifications logged yet"
+                    }
+                    v.findViewById<TextView>(R.id.tv_log_empty_body).text = when {
+                        summaryId != null && !filtering -> "New notifications matching this rule will appear here and the live summary card will update automatically."
+                        filtering -> "Try a different search, chip, or clear the filter to see all logged notifications."
+                        else -> "Once notification access is enabled, every notification Hushline sees will be logged here with its type, neural scores, decision, and removal outcome."
+                    }
                 }
             }
         }
@@ -223,7 +279,7 @@ class LogFragment : Fragment(R.layout.fragment_log), Refreshable {
         val gen = generation
         val nextOffset = offset
         loading = true
-        val filter = LogFilter(search = search, chip = chipFilter, limit = pageSize, offset = nextOffset)
+        val filter = LogFilter(search = search, chip = chipFilter, limit = pageSize, offset = nextOffset, summaryRuleId = summaryRuleId)
         app.io.execute {
             val rows = runCatching { app.db.queryEvents(filter) }.getOrDefault(emptyList())
             val total = runCatching { app.db.countEventsFiltered(filter) }.getOrDefault(0)

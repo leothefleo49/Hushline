@@ -234,7 +234,7 @@ object EventChipLogic {
         val fg: Int
         when (decision) {
             "ALLOWED", "RESUMED" -> { bg = R.color.status_neutral_bg; fg = R.color.status_info }
-            "BREAKTHROUGH", "COOLDOWN_STARTED", "OTP_EXTRACTED", "REPLIED" -> { bg = R.color.status_info_bg; fg = R.color.status_info }
+            "BREAKTHROUGH", "COOLDOWN_STARTED", "OTP_EXTRACTED", "REPLIED", "LIVE_SUMMARY" -> { bg = R.color.status_info_bg; fg = R.color.status_info }
             "BLOCKED" -> { bg = R.color.status_bad_bg; fg = R.color.status_bad }
             "DISMISSED" -> { bg = R.color.status_neutral_bg; fg = R.color.status_neutral }
             "MUTED", "REDACTED", "AUTOPILOT" -> { bg = R.color.brand_primary_container; fg = R.color.brand_on_primary_container }
@@ -254,6 +254,15 @@ object EventChipLogic {
                 Outcomes.FAILED -> Triple("Reply failed", ContextCompat.getColor(context, R.color.status_bad_bg), ContextCompat.getColor(context, R.color.status_bad))
                 else -> Triple("Sending reply…", ContextCompat.getColor(context, R.color.status_neutral_bg), ContextCompat.getColor(context, R.color.status_neutral))
             }
+        }
+        if (event.decision == "LIVE_SUMMARY") {
+            if (event.outcome == Outcomes.FAILED) {
+                return Triple("Live summary failed", ContextCompat.getColor(context, R.color.status_bad_bg), ContextCompat.getColor(context, R.color.status_bad))
+            }
+            if (event.outcome == Outcomes.REQUESTED) {
+                return Triple("Grouping…", ContextCompat.getColor(context, R.color.status_neutral_bg), ContextCompat.getColor(context, R.color.status_neutral))
+            }
+            return Triple("In live summary", ContextCompat.getColor(context, R.color.status_info_bg), ContextCompat.getColor(context, R.color.status_info))
         }
         if (event.outcome == Outcomes.FAILED) {
             return Triple("Suppression failed", ContextCompat.getColor(context, R.color.status_bad_bg), ContextCompat.getColor(context, R.color.status_bad))

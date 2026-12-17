@@ -2,7 +2,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Hushline deliberately has NO INTERNET permission. Everything stays on-device. -->
+    <!-- Network access is used ONLY by the opt-out GitHub release updater (api.github.com + the
+         project's release APK). Notification contents, logs, rules, and usage never leave the device. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Lets Hushline hand a downloaded, verified update APK to Android's package installer.
+         Android still shows its own confirmation dialog; the app cannot silently replace itself. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
@@ -72,6 +77,11 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <service
+            android:name=".service.UpdateJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <receiver
             android:name=".service.HushActionReceiver"

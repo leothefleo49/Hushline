@@ -985,6 +985,14 @@
                             android:maxLines="4" />
                     </com.google.android.material.textfield.TextInputLayout>
 
+                    <CheckBox
+                        android:id="@+id/cb_summary_keep"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="Leave the original notifications in the shade (just add them to the live overview)"
+                        android:visibility="gone" />
+
                     <LinearLayout
                         android:id="@+id/sound_wrap"
                         android:layout_width="match_parent"

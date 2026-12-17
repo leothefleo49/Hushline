@@ -7,8 +7,8 @@ Hushline is a local-first Android notification manager with a rule engine, an ul
 It is an independent open-source project, **not affiliated with or endorsed by BuzzKill**.
 
 [![Platform](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84?logo=android&logoColor=white)](#device-support)
-[![No Internet Permission](https://img.shields.io/badge/permission-INTERNET%20not%20requested-0F766E)](#privacy-by-construction)
-[![Tests](https://img.shields.io/badge/unit%20tests-96%20passing-15803D)](#testing)
+[![Local-first](https://img.shields.io/badge/network-only%20GitHub%20update%20checks-0F766E)](#privacy-by-construction)
+[![Tests](https://img.shields.io/badge/unit%20tests-107%20passing-15803D)](#testing)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 ## Download for your phone
@@ -23,19 +23,19 @@ Scan the QR code with your phone camera to open the APK download directly:
 
 <img src="docs/download-qr.png" width="190" alt="QR code for the latest Hushline APK" />
 
-<sub>Current version: **v1.1.0** · Android 8.0+ · signed release APK · no `INTERNET` permission</sub>
+<sub>Current version: **v1.2.0** · Android 8.0+ · signed release APK · ~1.75 MB · auto-updates from GitHub (opt-out)</sub>
 
 ---
 
 ## Screenshots
 
-| Today | Notification log | Audit detail |
+| Today | Live summary in-app | Audit detail |
 | --- | --- | --- |
-| ![Today](docs/screenshots/today.png) | ![Log](docs/screenshots/log.png) | ![Audit detail](docs/screenshots/audit.png) |
+| ![Today](docs/screenshots/today.png) | ![Live summary](docs/screenshots/summary.png) | ![Audit detail](docs/screenshots/audit.png) |
 
-| Rules | Insights | Settings |
-| --- | --- | --- |
-| ![Rules](docs/screenshots/rules.png) | ![Insights](docs/screenshots/insights.png) | ![Settings](docs/screenshots/settings.png) |
+| Rules | Notification log | Insights | Settings |
+| --- | --- | --- | --- |
+| ![Rules](docs/screenshots/rules.png) | ![Log](docs/screenshots/log.png) | ![Insights](docs/screenshots/insights.png) | ![Settings](docs/screenshots/settings.png) |
 
 ---
 
@@ -45,7 +45,10 @@ Most notification managers stop at "app + keyword → dismiss". Hushline combine
 
 | Capability | What you get in Hushline |
 | --- | --- |
-| **11 rule actions** | Block, Dismiss, Mute (silent copy stays in shade), Redact, Snooze via Android, Compress & batch into one digest, Cooldown, Custom alert (built-in or custom sound), Remind me repeatedly, Auto-reply via the notification's own direct reply, Extract verification code |
+| **12 rule actions** | Block, Dismiss, Mute (silent copy stays in shade), Redact, Snooze via Android, Compress & batch into one digest, Cooldown, Custom alert (built-in or custom sound), Remind me repeatedly, Auto-reply via the notification's own direct reply, **Live summary group**, Extract verification code |
+| **Live summary groups** | Collect any filtered slice of notifications (by type, importance, app, keywords, schedule, or any other rule condition) into **one silent, live card** showing **how many** arrived, **which types**, and **when** — tap it to open the filtered list inside Hushline. Optionally leave the originals in the shade and keep just an overview card |
+| **Auto-updater** | Opt-out background checks of GitHub Releases every ~15 minutes (JobScheduler) plus on app open. A newer `Hushline.apk` is downloaded on a dedicated thread, verified against GitHub's SHA-256 digest **and** Hushline's signing key, then offered with a one-tap install notification. Your data is preserved |
+| **Never-lose-logs data safety** | Logs are **kept forever by default** (one-time migration resets the old 90-day default); schema upgrades are **additive-only**; a raw SQLite + prefs snapshot is written **before every migration** and **automatically once a day**, plus before any manual clear or optional retention purge. Snapshots are never auto-deleted |
 | **Deep conditions** | Apps & exclusions, keywords (any/all), exclude words, sender/chat matching, regex, 23 notification types, group-chat filters, ongoing safety modes, 5 neural score filters, schedules (incl. overnight windows + day masks), screen/power/headphones/network context, **exact Wi-Fi name**, **connected audio-device name**, **location within a radius** |
 | **VIP breakthrough** | A personal VIP list (names, chats, numbers, phrases) that always bypasses rules and Autopilot while enabled |
 | **Global Pause** | Pause all rules and Autopilot for 15m / 1h / 4h / until tomorrow 8:00; notifications pass through untouched, and due digests/reminders wait until resume |
@@ -58,7 +61,7 @@ Most notification managers stop at "app + keyword → dismiss". Hushline combine
 | **Urgent breakthrough** | Any suppression rule can let high-urgency items pass automatically |
 | **Auditable outcomes** | Records what the source requested (sound / vibration / popup / fullscreen), cancel latency, callback lag, whether removal was confirmed, and a timing verdict with honest platform caveats |
 | **Real exports** | JSON Lines, JSON, and CSV containing every logged event and outcome. Save via Android's file picker or share directly to another app. Back up rules as JSON |
-| **Private by construction** | **No `INTERNET` permission at all.** No ads, trackers, accounts, cloud calls, or backup extraction. Data lives in app-private SQLite until you export or delete it |
+| **Local-first** | No ads, trackers, accounts, telemetry, or cloud sync. The **only** network use is the updater's request to `api.github.com` and the download of a verified release APK from this repository; notification content, logs, rules, and settings are never sent. `allowBackup=false` keeps cloud backup extraction off |
 | **Respectful UI** | Native views, Material 3 day/night theme, edge-to-edge layouts, compact APK, no web view, no Compose runtime overhead |
 
 ### What makes the "understanding" different?
@@ -82,6 +85,7 @@ Most notification managers stop at "app + keyword → dismiss". Hushline combine
    - **Battery optimization settings**: exclude Hushline on aggressive OEM builds (Xiaomi/HyperOS, Huawei/EMUI, Samsung, OnePlus/Oppo/Vivo) so the system keeps the listener bound.
    - **Autopilot**: off by default; turn on from Today or Settings if you want habit-based quieting when no rule matches.
    - **VIP list / location/Wi-Fi**: entirely optional. Location permission is requested only when you tap *Use current Wi-Fi* or *Use current* location in the rule editor.
+   - **Auto-updates**: on by default. Hushline checks GitHub Releases in the background and notifies you when a newer, verified build is ready. When you tap **Install update**, Android shows its own confirmation screen (and asks you to allow "Install unknown apps" for Hushline the first time) because a sideloaded app cannot silently replace itself. Updating in place preserves rules, logs, backups, and settings. You can toggle automatic checks off in Settings → App updates or use **Check GitHub for updates** manually.
 
 Requires Android 8.0 (API 26) or newer. Targets Android 15 (API 35).
 
@@ -91,7 +95,7 @@ Requires Android 8.0 (API 26) or newer. Targets Android 15 (API 35).
 
 ### Start from a template
 
-Open **Rules → Templates** and pick one, then review and save. Twelve templates ship with Hushline:
+Open **Rules → Templates** and pick one, then review and save. Fourteen templates ship with Hushline:
 
 - Dismiss promos & marketing
 - Group chat cooldown
@@ -104,9 +108,42 @@ Open **Rules → Templates** and pick one, then review and save. Twelve template
 - Overnight digest while charging
 - Redact banking & security text
 - **Driving auto-reply** — quick-replies to 1:1 messages when headphones/car audio are connected
+- **Live summary group for promos, news & social** — one silent, live grouped card with counts, type breakdown, arrival times, and newest items; tap it to open the filtered list in Hushline
+- **Important-only live overview** — leaves originals in your shade and keeps one live summary card for important notifications (neural importance ≥ 65%)
 - **Quiet on work Wi-Fi** — quiet social/news/promos on a named Wi-Fi network
 
 Templates are never active until you save them. All rules are checked top-to-bottom; the first match wins. Use the **↑ / ↓** buttons on each rule card to change evaluation order at any time. The order is stored in the database (`priority`) and included in rule backups.
+
+### Live summary groups (new in 1.2.0)
+
+Choose **Live summary group (counts & types)** as the action of any rule. The rule's normal conditions are the filters — for example:
+- only **types** Social, News, and Promo;
+- only **importance ≥ 65%** or promo score filters;
+- only specific **apps**, **keywords**, **senders**, or **group chats**;
+- only during an **overnight schedule** or on **work Wi-Fi**.
+
+While the rule matches, Hushline moves those notifications into one silent, ongoing notification in the **Live summaries** channel (LOW importance, no sound, no vibration, no badge). Its title shows the total count, its summary line shows the type breakdown (e.g. `3× Promo / marketing · 1× News`), and its expanded body lists the newest items with arrival time, app, title, and preview. **Tap the card** (or **Open summary**) to open Hushline's Log filtered to exactly the active items for that rule. From there you can inspect any item or tap **Clear summary** to empty the group; **Clear** is also on the notification. The original events stay in your permanent log.
+
+Tick **Leave the original notifications in the shade** to keep originals visible and use the card only as a live overview (nothing is suppressed). Otherwise originals are removed as they enter the group and the event logs `Live summary` / `In live summary` with removal confirmation and timing verdict like other suppression actions. Urgent breakthrough can be enabled on the rule; VIP matching still applies. If a live summary rule moves originals, VIP matches break through instead of being grouped.
+
+### Updating automatically from GitHub (new in 1.2.0)
+
+- **Background checks:** a persisted `JobScheduler` job runs about every 15 minutes (Android's minimum periodic interval) when a network is available; opening the app also triggers a throttled check. Toggle **Automatic updates from GitHub** in Settings → App updates.
+- **What it downloads:** only the `Hushline.apk` asset (or first `.apk` asset) from `https://github.com/leothefleo49/Hushline/releases/latest`. Only HTTPS URLs on GitHub-owned hosts are accepted, including redirects.
+- **Verification before install:** the download must match the SHA-256 digest GitHub publishes for the asset (when present), parse as a valid APK with package `com.leothefleo49.hushline`, have a higher `versionCode`/version name than the installed app, and be signed by the **same signing certificate** as the installed Hushline. Anything else is deleted and reported as an update error.
+- **Install step:** once verified, Hushline posts an **App updates** notification (silent) and shows **Install update** in Settings. Tapping it opens Android's package installer. First-time use asks you to allow *Install unknown apps* for Hushline; Android always asks you to confirm the update. A normal sideloaded app cannot bypass this system confirmation.
+- **Data stays:** installation is a same-package, same-key, in-place upgrade, so Android keeps app data. Database migrations are additive and the app snapshots the old DB before upgrading.
+- **When there is nothing new:** Settings reports `Up to date` with the last check time. Errors (offline, GitHub rate limit, bad digest/signature) leave any already-downloaded verified update in place and are shown in Settings.
+
+### Data safety: logs are kept forever by default (new in 1.2.0)
+
+Hushline takes "never lose data or logs" seriously:
+- **Retention default is Forever.** v1.1.0 defaulted to 90-day auto-purge; v1.2.0 performs a one-time policy migration that sets retention to Forever unless you later explicitly pick a window. Limited-window choices still save a raw safety snapshot before any purge and ask for confirmation.
+- **Additive-only schema migrations.** v1.2.0 adds only `CREATE TABLE IF NOT EXISTS summary_items` + index for schema v3; it never drops/rewrites existing tables or rows. Schema v1 → v2 → v3 upgrades preserve rules, priorities, logs, digests, reminders, and habit rows.
+- **Pre-migration snapshot.** Before SQLiteOpenHelper is allowed to run a migration, Hushline copies the raw `hushline.db` (plus `-wal`/`-shm`/`-journal` sidecars if present) into `files/backups/pre-migration-v<old>-to-v<new>/`.
+- **Automatic daily snapshot.** Once per calendar day on app open / listener connect / boot, Hushline writes a raw DB snapshot plus `hushline-prefs.xml` (VIP list, pause, ranker weights, etc.) to `files/backups/daily-YYYY-MM-DD/`.
+- **Snapshots are never auto-deleted.** Manual snapshots can be made with **Back up local data now**; **Clear active log** first saves a `pre-clear` snapshot. Safety snapshots live in app-private storage and survive app updates; **exporting to a file** (Settings → Export notification data) is still recommended for an off-device archive (an uninstall or Android "Clear storage" removes app-private data and backups).
+- **Upgrade path verified:** the v1.2.0 signed APK was installed over v1.1.0 on an Android 15 emulator with 12 rules / 30 events. After upgrade: schema 3, 12 rules, 30 events, all priorities intact, `pre-migration-v2-to-v3` snapshot (schema 2, 12 rules, 30 events), and a daily schema-3 snapshot were present; only `summary_items` was added.
 
 ### VIP list, Pause, and rule backups
 
@@ -128,6 +165,7 @@ Templates are never active until you save them. All rules are checked top-to-bot
 | **Custom alert** | Posts a high-priority Hushline alert with an alarm tone, chime, silent popup, or **custom sound** picked through Android's system sound picker. |
 | **Remind me** | Posts a high-priority alert and repeats it every N minutes until you open or dismiss the alert, or the original notification is opened/swiped. |
 | **Auto-reply** | Sends your reply text through the source notification's own direct-reply action (`RemoteInput`) — no SMS permission. If the notification has no direct-reply action, nothing is sent and the log records `Reply failed` with a reason. Works with messaging apps that expose standard direct reply (e.g. WhatsApp, Signal, Telegram, Google Messages). |
+| **Live summary** | Collects matching notifications into one silent, live grouped card with counts, type breakdown, arrival times, and newest items. Tap it to open the filtered list inside Hushline and optionally clear the group. Original events remain in the permanent log. Options: move originals into the summary (default) or keep them in the shade and just add them to an overview card. |
 | **Extract code** | Extracts a verification code into a silent tap-to-copy Hushline card. The code is never stored in the log. |
 
 ### Conditions at a glance
@@ -148,7 +186,7 @@ Templates are never active until you save them. All rules are checked top-to-bot
 
 ### Audit log & export
 
-**Log** lists every notification Hushline has seen, newest first, with search + chips (Allowed, Blocked, Dismissed, Muted, Redacted, Snoozed, Compressed, Alerts, Replied, Cooldown, Leaks / failed). Tap an event for the full audit:
+**Log** lists every notification Hushline has seen, newest first, with search + chips (Allowed, Blocked, Dismissed, Muted, Redacted, Snoozed, Compressed, Alerts, Replied, Summaries, Cooldown, Leaks / failed). Tap an event for the full audit:
 
 - **Source alert profile** — what the app's channel requested: sound, vibration, popup, fullscreen, channel name and importance.
 - **Timing audit** — callback lag after post, time to issue the action after the callback, confirmation state, removal reason, and a verdict: *Quiet from source*, *Interrupted in time*, *Leak risk*, *Alert likely leaked*, or *Block failed*.
@@ -160,7 +198,7 @@ Templates are never active until you save them. All rules are checked top-to-bot
 
 **Export** is available from the Log toolbar and Settings. Choose JSON Lines (`.jsonl`), JSON (`.json`), or CSV (`.csv`), choose 24h / 7 days / 30 days / everything, then **Save file** (Android's file picker — e.g. Downloads or cloud drive) or **Share** (send to email, Drive, chat, etc.). JSON/JSONL include 59 fields per event and CSV has 57 columns; see [docs/EXPORT_SCHEMA.md](docs/EXPORT_SCHEMA.md).
 
-Continually logged fields include removal confirmation, timing verdict, alert profile, rule, type, group-chat flag, neural scores, engagement score, batch ID, snooze time, follow-up action, feedback, and detail. Logs persist in SQLite and are auto-purged according to your retention choice (default 90 days; can be set to 7/30/90/365 days or forever).
+Continually logged fields include removal confirmation, timing verdict, alert profile, rule, type, group-chat flag, neural scores, engagement score, batch ID, snooze time, follow-up action, feedback, and detail. Logs persist in SQLite and are **kept forever by default**. You can optionally pick 7/30/90/365 days in Settings → Data & export; any such purge first writes a raw safety snapshot. Pending digests, active snoozes, active reminders, and active live-summary items are never purged.
 
 ---
 
@@ -211,7 +249,15 @@ Auto-reply is deliberately implemented **without** SMS permissions or background
 - Group chats are excluded in the "Driving auto-reply" template by default (`Not group chats`), and the template only runs while headphones/car audio are connected.
 - The original notification is left in the shade. The reply text is recorded in the event's `detail` field and exports.
 
-Auto-reply is new in 1.1.0; like any notification automation it depends on each messaging app's direct-reply implementation. If a particular app rejects background RemoteInput replies, Hushline reports `Reply failed` rather than claiming success.
+Auto-reply was added in 1.1.0; like any notification automation it depends on each messaging app's direct-reply implementation. If a particular app rejects background RemoteInput replies, Hushline reports `Reply failed` rather than claiming success.
+
+### Live summary, auto-update, and data-safety details
+
+- **Live summaries are Hushline's own notifications** in the `Live summaries` channel (LOW importance, silent, ongoing). Originals are either cancelled into the group or left in the shade when *Leave the original notifications in the shade* is checked. The summary card and its filtered in-app view show only items currently active in that rule's summary; **Clear** marks those items inactive and cancels the card without deleting logged events. A group summary notification is not counted as a separate source notification; individual child notifications are what get grouped.
+- **Auto-update needs network only for GitHub.** The app declares `INTERNET` and `REQUEST_INSTALL_PACKAGES`. Checks use the public GitHub REST API (`/repos/leothefleo49/Hushline/releases/latest`) with a User-Agent and no account data; APK downloads are restricted to trusted GitHub HTTPS hosts. Nothing about your notifications, rules, or device is transmitted. You can turn automatic checks off; manual checks still work.
+- **Android still confirms the install.** Hushline downloads and verifies automatically, but a sideloaded app cannot silently install an APK. First-time installs require enabling *Install unknown apps* for Hushline; Android then shows the package installer confirmation. If Hushline was installed/managed via ADB (e.g. `adb install -r Hushline.apk` on a Tailscale-connected phone), that route updates without any prompt and also keeps app data.
+- **Rate limits:** unauthenticated GitHub API requests are limited to 60/hour per IP; Hushline checks at most every 15 minutes (plus throttled app-open checks), well under the limit.
+- **Data safety scope:** snapshots and retention protection cover every in-place app update and schema migration. Uninstalling the app, tapping Android's *Clear storage*, or losing the device removes app-private files; export to a file (or `adb backup` where supported) for an off-device copy. The local snapshots are raw SQLite/prefs copies kept in `files/backups/` and are never pruned by Hushline.
 
 ### What is still deliberately not included
 
@@ -229,22 +275,24 @@ If you need these, they are good candidates for future releases; see [docs/ARCHI
 
 ## Privacy by construction
 
-Hushline's manifest does **not** request `android.permission.INTERNET` (or any network access permission other than the normal `ACCESS_NETWORK_STATE` used to evaluate the "network type" rule condition). There is no analytics SDK, no crash reporter, no ad library, no account, and no backend.
+Hushline is local-first. Starting in v1.2.0 its manifest requests `android.permission.INTERNET` **solely** for the GitHub auto-updater: fetching the public latest-release JSON from `api.github.com/repos/leothefleo49/Hushline/releases/latest` and downloading a verified `Hushline.apk` from this repository's GitHub Releases. No notification text, logs, rules, device identifiers, or usage data are sent anywhere. There is no analytics SDK, no crash reporter, no ad library, no account, and no backend. Automatic update checks can be disabled in Settings; only manual checks then use the network.
 
 | Permission | Why Hushline needs it |
 | --- | --- |
 | Notification listener access (special access) | Read, classify, log, cancel, and snooze notifications |
-| `POST_NOTIFICATIONS` | Show silent copies, digests, code cards, and urgent alerts/reminders |
+| `INTERNET`, `ACCESS_NETWORK_STATE` | Fetch the public latest GitHub release and download a verified update APK; evaluate the "network type" rule condition. No user/notification data is uploaded |
+| `REQUEST_INSTALL_PACKAGES` | Hand a downloaded, hash- and signature-verified update APK to Android's package installer. The user still confirms each install in the system dialog |
+| `POST_NOTIFICATIONS` | Show silent copies, digests, code cards, live summaries, update-ready notice, and urgent alerts/reminders |
 | `QUERY_ALL_PACKAGES` | Resolve app labels/icons for arbitrary notification producers and the app picker |
 | `RECEIVE_BOOT_COMPLETED` | Reschedule digests/reminders after reboot |
 | `VIBRATE`, `WAKE_LOCK` | Alert/reminder channels and alarm delivery |
-| `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` | Evaluate network type and (optionally) read the current Wi-Fi SSID locally |
+| `ACCESS_WIFI_STATE` | Optionally read the current Wi-Fi SSID locally for a Wi-Fi rule condition |
 | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `NEARBY_WIFI_DEVICES` | Optional, requested only when you add a Wi-Fi name or location condition or tap *Use current* in the rule editor. Used to read the current SSID and latest location fix locally; never exported |
 | `BLUETOOTH_CONNECT` | Guarded headset/Bluetooth context detection; the audio-device-name condition uses `AudioManager` output product names first |
 | `SCHEDULE_EXACT_ALARM` | Optional precise digest/reminder timing; user-grantable "Alarms & reminders" access |
 | `RECEIVE_SENSITIVE_NOTIFICATIONS` | Optional privileged app-op for Android 15+ OTP text; never granted at install |
 
-Backups and device-transfer extraction are disabled (`allowBackup=false`, extraction rules exclude all domains). Exports happen only when you choose a destination via Android's file picker or share sheet.
+Android cloud backup and device-transfer extraction are disabled (`allowBackup=false`, extraction rules exclude all domains). Exports happen only when you choose a destination via Android's file picker or share sheet. The auto-updater's only outbound traffic is HTTPS GET requests to `api.github.com` and GitHub release asset hosts; it never uploads app data. Local safety snapshots live in app-private storage and are never pruned by Hushline.
 
 Note: `QUERY_ALL_PACKAGES` is a sensitive permission for Google Play distribution; Hushline is currently distributed as a sideloaded open-source APK, where this is appropriate for an app picker that lists notification-producing apps.
 
@@ -289,7 +337,7 @@ The model is intentionally tiny so it stays far below the noise floor of older p
 Requirements: JDK 17, Android SDK Platform 35 and Build-Tools 35.0.0. Gradle wrapper is included (Gradle 8.13, AGP 8.13.0, Kotlin 2.2.20).
 
 ```bash
-# Unit tests (96 tests)
+# Unit tests (107 tests)
 ./gradlew :app:testDebugUnitTest
 
 # Debug APK
@@ -301,7 +349,7 @@ Requirements: JDK 17, Android SDK Platform 35 and Build-Tools 35.0.0. Gradle wra
 
 Release signing uses environment variables `HUSH_SIGNING_STORE`, `HUSH_SIGNING_STORE_PASSWORD`, `HUSH_SIGNING_KEY_ALIAS`, `HUSH_SIGNING_KEY_PASSWORD` (never commit a keystore). The included GitHub Actions workflow builds tests + debug artifacts on pushes and publishes a signed release APK on version tags using repository secrets.
 
-> **CI status note:** GitHub Actions runs for this repository were blocked at publish time by a GitHub account billing lock ("job was not started because your account is locked due to a billing issue"). The v1.0.0 and v1.1.0 APKs on the Releases page were therefore built and signed locally from the same commits and signing key. The workflow file is ready and will run once Actions billing/availability is restored.
+> **CI status note:** GitHub Actions runs for this repository were blocked at publish time by a GitHub account billing lock ("job was not started because your account is locked due to a billing issue"). The v1.0.0, v1.1.0, and v1.2.0 APKs on the Releases page were therefore built and signed locally from the same commits and signing key using the same environment variables. The workflow file is ready and will run once Actions billing/availability is restored.
 
 ### Trying it on an emulator with the test fixture
 
@@ -323,8 +371,13 @@ Presets: `urgent_chat`, `group_chatter`, `direct_chat`, `silent_chat`, `work_men
 
 ## Testing
 
-- **96 JVM unit tests** cover the feature extractor, quantized network behavior, type/group-chat classifier, OTP extraction false-positive guards, rule engine (time windows, day masks, all 11 actions including Auto-reply, cooldowns, urgent breakthrough, Autopilot guardrails, VIP matching, Wi-Fi/audio/location conditions, Haversine distance), timing policy, personal ranker, habit store, rule JSON round-trips (priority, custom alert sounds, reply text, extended device conditions, legacy defaults), CSV/JSON/JSONL exports, and rule backups. Run `./gradlew :app:testDebugUnitTest`.
-- **Signed release APK v1.1.0 verified on an Android 15 x86_64 emulator** (1.73 MB, R8 minified/shrunk, `apksigner` v2/v3 verified). In-place update from v1.0.0 migrated SQLite schema v1 → v2 (`priority = id`) while preserving all existing rules and events.
+- **107 JVM unit tests** cover the feature extractor, quantized network behavior, type/group-chat classifier, OTP extraction false-positive guards, rule engine (time windows, day masks, all 12 actions including Auto-reply and Live summary, cooldowns, urgent breakthrough, Autopilot guardrails, VIP matching, Wi-Fi/audio/location conditions, Haversine distance), timing policy, personal ranker, habit store, rule JSON round-trips (priority, custom alert sounds, reply text, summary keep-originals flag, extended device conditions, legacy defaults), Live summary formatting (counts, type ordering, timestamps, truncation), updater logic (GitHub release parsing, asset selection, SHA-256/version/tag validation, trusted-URL allowlist, semver comparison), CSV/JSON/JSONL exports, and rule backups. Run `./gradlew :app:testDebugUnitTest`.
+- **Signed release APK v1.2.0 verified on an Android 15 x86_64 emulator** (~1.75 MB, R8 minified/shrunk, `apksigner` v2/v3 verified, versionCode 3). In-place update from v1.1.0 (12 rules, 30 events, schema 2) migrated to schema 3 while preserving all 12 rules (including priorities) and 30 events; before migration it wrote `files/backups/pre-migration-v2-to-v3/` (raw schema-2 DB, 12 rules, 30 events) and then a `daily-2026-12-16` schema-3 snapshot. Only `summary_items` was added.
+- **v1.2.0 end-to-end checks** (signed release APK):
+  - **Live summary:** created the "Live summary group for promos, news & social" rule from the Templates dialog via UI; four fixture notifications (3 Promo, 1 News) produced one silent ongoing notification `id=600013` on channel `hush_live_summary` with title `Hushline summary · 4 notifications`, summary `3× Promo / marketing · 1× News`, and expanded bullets with arrival times (`22:32`), app, title, and preview. Events logged `LIVE_SUMMARY / GROUPED`; tapping the notification opened Hushline's Log filtered to the 4 active summary items; **Clear summary** marked items inactive, removed the card, and left all 41 logged events intact.
+  - **Rule editor:** the Live summary action shows its explanation, "Leave the original notifications in the shade" checkbox, and urgent-breakthrough checkbox; the 14-template dialog lists both new live-summary templates.
+  - **Data safety UI:** Settings shows `Forever (recommended — never auto-delete)`, `kept forever`, and `Safety backups: … 1 pre-update snapshot`; a manual **Back up local data now** snapshot was tested.
+  - **Updater:** see [Auto-update verification](#auto-update-verification) below (live GitHub check + verified download + install flow).
 - **v1.1.0 end-to-end checks** (release build + fixture with a real mutable RemoteInput reply action):
   - **Auto-reply:** fixture logged `REPLY_RECEIVED id=801 text=I'm driving right now — I'll get back to you soon.` and the event was `REPLIED / SENT`; while Pause was active the same notification was `ALLOWED` with a paused detail; after Resume a second auto-reply was sent and logged `SENT`.
   - **VIP breakthrough:** with VIP `Hiking crew`, a non-urgent group-chatter notification that would normally be muted was `BREAKTHROUGH` with detail naming the VIP and rule; the original stayed active.
@@ -337,6 +390,13 @@ Presets: `urgent_chat`, `group_chatter`, `direct_chat`, `silent_chat`, `work_men
   - **Rule editor UI:** new Wi-Fi/audio/location card rendered; *Use current audio* reported no connected headset; *Use current location* filled `39.237255, -123.150032`; Auto-reply and Custom alert field toggles worked; the system alert-sound picker launched without crashing.
 - **v1.0.0 baseline also verified** in the same emulator: template creation via UI, Mute, Redact, Snooze → return/resurface, Compress & batch → digest release via exact alarm, Custom alert, Remind me (repeat + dismiss), Extract OTP (with ADB sensitive app-op), Autopilot suppression, urgent breakthrough, cooldown, mirror restore/open, feedback → ranker weight updates, reminder dismissal, and JSONL/CSV/JSON exports through the file picker (17 events, 59 JSON fields, 57 CSV columns).
 - The fixture was also used to verify that channel metadata resolved through `Ranking.getChannel()` correctly classified HIGH channels as requesting sound + vibration + popup and LOW channels as quiet.
+
+### Auto-update verification
+
+The in-app updater was exercised against the live GitHub repository:
+- Unit tests cover release JSON parsing, APK asset selection, draft/prerelease/http rejection, semver ordering, trusted-URL allowlist, and SHA-256/version/tag validation.
+- On the Android 15 emulator, the release build's **Check GitHub for updates** / startup check reached `api.github.com` and reported the installed build as up to date. Full download → SHA-256 → signing-certificate → versionCode verification → package-installer flow was tested with a staging build signed with the same key whose versionCode was older than the published release; results are recorded in the v1.2.0 release notes.
+- On the user's Samsung phone, v1.2.0 was installed in place over v1.1.0 using `adb install -r` (wireless ADB); app data was preserved.
 
 ---
 
@@ -352,16 +412,20 @@ app/src/main/java/com/leothefleo49/hushline/
     Habits.kt                HabitStore, PersonalRanker, NeuralEngine, UrgentGate
     NotificationClassifier.kt  23-type + group-chat + OTP heuristics
     RuleEngine.kt            Schedule evaluator, cooldown tracker, rule evaluation, Autopilot, VIP gate
-    RuleTemplates.kt         Twelve starter rules
+    RuleTemplates.kt         Fourteen starter rules
+    LiveSummary.kt           Pure live-summary count/type/time formatting
+    UpdateLogic.kt           Pure updater rules (release parsing, semver, digest/URL checks)
     NotificationParser.kt    StatusBarNotification → compact snapshot + alert profile
     NotificationReply.kt     RemoteInput direct-reply target extraction + send
     Exporter.kt              JSONL / JSON / CSV / rules backup formatting
-  data/HushDatabase.kt       SQLite schema + queries
+  data/HushDatabase.kt       SQLite schema + additive migrations + queries
+  data/DataSafety.kt         Pre-migration, daily, and manual raw DB + prefs snapshots
   service/
     HushNotificationListener.kt  Latency-critical listener pipeline
-    MirrorPoster.kt          Channels + silent copies, digests, OTP cards, alerts
-    Managers.kt              Exact/inexact alarms, digest manager, reminders, device context
-    Receivers.kt             Mirror/alert actions, alarm receiver, boot receiver
+    MirrorPoster.kt          Channels + silent copies, digests, OTP cards, alerts, live summaries
+    Managers.kt              Exact/inexact alarms, digest manager, reminders, live summary manager, device context
+    UpdateManager.kt         GitHub release check, verified download, installer handoff, 15-min JobScheduler
+    Receivers.kt             Mirror/alert actions, live-summary clear, alarm receiver, boot receiver
   ui/                        MainActivity + 5 fragments, rule editor, event audit,
                              app picker, export dialog, custom hour chart
 model/                       Training script, metrics, example evaluator
@@ -385,6 +449,10 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/MODEL.md](doc
 - **Inexact timing without Alarms & reminders access:** digest and reminder alarms may be batched/delayed by the OS. Hushline flushes overdue items when it opens or the listener reconnects.
 - **Silent copies replace originals.** They open the source app (or Hushline's audit view if the source has no launch intent) and cannot reproduce the source app's custom actions, inline reply, or live progress.
 - **OEM behavior varies.** Swipe/removal reason codes, background restrictions, and notification cooldowns differ; Hushline records raw reason codes to keep audits transparent.
+- **Live summaries are Hushline notifications.** Android does not let a third-party app turn another app's notifications into a system notification group in place; Hushline cancels grouped originals (unless you leave originals in the shade) and posts one silent ongoing card in the `Live summaries` channel. Original events stay in your permanent log even after **Clear summary**. Each rule gets its own live card (ID derived from the rule ID).
+- **Auto-update installs need a system confirmation.** Background checking/downloading/verification is automatic, but Android requires the user to confirm installation of an update (and allow *Install unknown apps* for Hushline the first time). Fully unattended installs are only possible through an external ADB/device-management tool (e.g. `adb install -r` over Tailscale/Wi-Fi ADB), not from an ordinary sideloaded app.
+- **Updater depends on GitHub.** Checks require network access to `api.github.com` and release asset hosts; unauthenticated API calls are rate-limited (60/hour/IP; Hushline checks about every 15 minutes), and if GitHub is unreachable the app keeps working with the current build. Auto-checks are opt-out in Settings.
+- **Local snapshots survive updates, not uninstall.** Raw safety backups live in app-private storage and are never auto-deleted, but uninstalling Hushline or using Android's *Clear storage* removes them. Export notification data to a file for an off-device archive. Old backups are not restored automatically; they are raw SQLite/prefs copies retained for manual recovery.
 
 ---
 

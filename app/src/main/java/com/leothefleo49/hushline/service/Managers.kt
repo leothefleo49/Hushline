@@ -187,6 +187,37 @@ object DeviceContextProvider {
     }
 }
 
+object LiveSummaryManager {
+    /** Rebuilds (or cancels, when empty) the live grouped notification for a rule. Caller on a background thread. */
+    fun refresh(app: HushApp, ruleId: Long, ruleName: String = ""): Int? {
+        val events = runCatching { app.db.getActiveSummaryEvents(ruleId) }.getOrDefault(emptyList())
+        if (events.isEmpty()) {
+            MirrorPoster.cancel(app, MirrorPoster.summaryNotificationIdFor(ruleId))
+            return null
+        }
+        val name = ruleName.ifBlank { app.db.getSummaryRuleName(ruleId) }
+        return MirrorPoster.postLiveSummary(app, ruleId, name.ifBlank { "Live summary" }, events)
+    }
+
+    /** Called from listener-connect, boot, and app resume so active summaries survive process death/reboot. */
+    fun refreshAll(app: HushApp) {
+        for (rid in runCatching { app.db.getActiveSummaryRuleIds() }.getOrDefault(emptyList())) {
+            runCatching { refresh(app, rid) }
+        }
+    }
+
+    fun add(app: HushApp, eventId: Long, ruleId: Long, ruleName: String, now: Long): Int? {
+        app.db.addSummaryItem(eventId, ruleId, ruleName, now)
+        return refresh(app, ruleId, ruleName)
+    }
+
+    fun clear(app: HushApp, ruleId: Long) {
+        app.db.clearSummaryItems(ruleId, System.currentTimeMillis())
+        MirrorPoster.cancel(app, MirrorPoster.summaryNotificationIdFor(ruleId))
+        ChangeBus.notifyChanged()
+    }
+}
+
 object AlarmScheduler {
     const val ACTION_FLUSH_DIGESTS = "com.leothefleo49.hushline.action.FLUSH_DIGESTS"
     const val ACTION_REMINDER_TICK = "com.leothefleo49.hushline.action.REMINDER_TICK"

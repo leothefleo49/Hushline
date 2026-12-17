@@ -16,7 +16,7 @@ enum class ExportFormat(val label: String, val extension: String, val mime: Stri
 
 /**
  * Pure export formatting shared by the app and JVM unit tests.
- * No network code exists anywhere in Hushline; exports are written only to a user-chosen file or share target.
+ * Export code never touches the network; exports are written only to a user-chosen file or share target.
  */
 object EventExporter {
     const val SCHEMA_EVENTS = "hushline.notifications.v1"

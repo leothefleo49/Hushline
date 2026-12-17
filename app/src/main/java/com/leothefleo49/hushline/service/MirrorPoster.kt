@@ -12,6 +12,7 @@ import android.util.LruCache
 import androidx.core.app.NotificationCompat
 import com.leothefleo49.hushline.R
 import com.leothefleo49.hushline.core.DigestRecord
+import com.leothefleo49.hushline.core.LiveSummaryFormat
 import com.leothefleo49.hushline.core.LogEvent
 import com.leothefleo49.hushline.ui.CopyCodeActivity
 import com.leothefleo49.hushline.ui.MainActivity
@@ -39,6 +40,7 @@ object MirrorPoster {
     const val ACTION_DISMISS_ALERT = "com.leothefleo49.hushline.action.DISMISS_ALERT"
     const val ACTION_STOP_REMINDER = "com.leothefleo49.hushline.action.STOP_REMINDER"
     const val ACTION_DISMISS_DIGEST = "com.leothefleo49.hushline.action.DISMISS_DIGEST"
+    const val ACTION_SUMMARY_CLEAR = "com.leothefleo49.hushline.action.SUMMARY_CLEAR"
 
     const val EXTRA_EVENT_ID = "event_id"
     const val EXTRA_ALERT_ID = "alert_id"
@@ -49,6 +51,10 @@ object MirrorPoster {
 
     const val EXTRA_OPEN_TAB = "open_tab"
     const val EXTRA_OPEN_CHIP = "open_chip"
+    const val EXTRA_OPEN_SUMMARY_RULE = "open_summary_rule"
+    const val EXTRA_OPEN_SUMMARY_NAME = "open_summary_name"
+    const val EXTRA_SUMMARY_RULE_ID = "summary_rule_id"
+    const val EXTRA_SUMMARY_NOTIFICATION_ID = "summary_notification_id"
 
     private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
@@ -56,6 +62,7 @@ object MirrorPoster {
     fun alertIdFor(eventId: Long): Int = 900_000 + ((eventId % 90_000L).toInt())
     fun otpIdFor(eventId: Long): Int = 300_000 + ((eventId % 90_000L).toInt())
     fun digestNotificationIdFor(digestId: String): Int = 400_000 + (kotlin.math.abs(digestId.hashCode()) % 90_000)
+    fun summaryNotificationIdFor(ruleId: Long): Int = 600_000 + ((ruleId % 90_000L).toInt())
 
     private fun requestCode(eventId: Long, salt: Int): Int = ((eventId * 31L + salt) and 0x7FFFFFFFL).toInt()
 
@@ -269,6 +276,56 @@ object MirrorPoster {
             .setContentIntent(openPi)
             .addAction(0, "View log", openPi)
             .addAction(0, "Dismiss", dismissPi)
+        return try {
+            val nm = context.getSystemService(NotificationManager::class.java) ?: return null
+            nm.notify(id, builder.build())
+            id
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Live grouped summary: one silent, ongoing notification showing how many matching notifications are
+     * collected, which types they are, and the latest items. Tapping opens the filtered summary list in the app.
+     */
+    fun postLiveSummary(context: Context, ruleId: Long, ruleName: String, events: List<LogEvent>): Int? {
+        if (!canNotify(context) || events.isEmpty()) return null
+        runCatching { NotificationChannels.ensure(context) }
+        val id = summaryNotificationIdFor(ruleId)
+        val breakdownShort = LiveSummaryFormat.shortBreakdown(events)
+        val lines = LiveSummaryFormat.lines(events)
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra(EXTRA_OPEN_TAB, "log")
+            putExtra(EXTRA_OPEN_SUMMARY_RULE, ruleId)
+            putExtra(EXTRA_OPEN_SUMMARY_NAME, ruleName)
+        }
+        val openPi = PendingIntent.getActivity(context, requestCode(ruleId, 21), openIntent, FLAGS)
+        val clearIntent = Intent(context, HushActionReceiver::class.java).apply {
+            action = ACTION_SUMMARY_CLEAR
+            putExtra(EXTRA_SUMMARY_RULE_ID, ruleId)
+            putExtra(EXTRA_SUMMARY_NOTIFICATION_ID, id)
+        }
+        val clearPi = PendingIntent.getBroadcast(context, requestCode(ruleId, 22), clearIntent, FLAGS)
+        val title = LiveSummaryFormat.title(events.size)
+        val builder = Notification.Builder(context, NotificationChannels.SUMMARY)
+            .setSmallIcon(R.drawable.ic_stat_hush)
+            .setContentTitle(title)
+            .setContentText(breakdownShort)
+            .setStyle(Notification.BigTextStyle().bigText(lines))
+            .setSubText(ruleName.take(52).ifBlank { "Live summary" })
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setContentIntent(openPi)
+            .addAction(0, "Open summary", openPi)
+            .addAction(0, "Clear", clearPi)
+            .setDeleteIntent(clearPi)
         return try {
             val nm = context.getSystemService(NotificationManager::class.java) ?: return null
             nm.notify(id, builder.build())

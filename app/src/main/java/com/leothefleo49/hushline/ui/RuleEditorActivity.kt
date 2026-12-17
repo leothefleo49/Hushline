@@ -133,6 +133,7 @@ class RuleEditorActivity : BaseActivity() {
     private lateinit var etReplyText: EditText
     private lateinit var customSoundRow: View
     private lateinit var tvCustomSound: TextView
+    private lateinit var cbSummaryKeep: CheckBox
     private lateinit var etWifiSsid: EditText
     private lateinit var etAudioDevice: EditText
     private lateinit var etLatitude: EditText
@@ -164,7 +165,7 @@ class RuleEditorActivity : BaseActivity() {
         "Block instantly", "Auto-dismiss", "Mute (silent copy)", "Redact content",
         "Snooze", "Compress & batch digest", "Cooldown repeats",
         "Custom alert", "Remind me repeatedly", "Auto-reply (quick reply)",
-        "Extract verification code",
+        "Live summary group (counts & types)", "Extract verification code",
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -245,6 +246,7 @@ class RuleEditorActivity : BaseActivity() {
         etReplyText = findViewById(R.id.et_reply_text)
         customSoundRow = findViewById(R.id.custom_sound_row)
         tvCustomSound = findViewById(R.id.tv_custom_sound)
+        cbSummaryKeep = findViewById(R.id.cb_summary_keep)
         etWifiSsid = findViewById(R.id.et_wifi_ssid)
         etAudioDevice = findViewById(R.id.et_audio_device)
         etLatitude = findViewById(R.id.et_latitude)
@@ -305,6 +307,7 @@ class RuleEditorActivity : BaseActivity() {
                 Toast.makeText(this, "No system sound picker is available on this device", Toast.LENGTH_LONG).show()
             }
         }
+        cbSummaryKeep.setOnCheckedChangeListener { _, _ -> updateActionUi() }
         findViewById<View>(R.id.btn_use_wifi).setOnClickListener { ensureLocationPermission("wifi") }
         findViewById<View>(R.id.btn_use_location).setOnClickListener { ensureLocationPermission("location") }
         findViewById<View>(R.id.btn_use_audio).setOnClickListener { fillCurrentAudio() }
@@ -395,6 +398,7 @@ class RuleEditorActivity : BaseActivity() {
         cbRedactTitle.isChecked = rule.action.redactTitle
         cbMirror.isChecked = rule.action.mirror
         cbUrgent.isChecked = rule.action.urgentBreakthrough
+        cbSummaryKeep.isChecked = rule.action.summaryKeepOriginals
         etMinutes.setText(if (needsMinutes(currentAction)) rule.action.minutes.toString() else "")
         updateActionUi()
         updateCustomSoundUi()
@@ -437,6 +441,7 @@ class RuleEditorActivity : BaseActivity() {
             ActionType.ALERT -> "Post a high-priority Hushline alert with the chosen sound. The original notification is left untouched."
             ActionType.REMIND -> "Post a high-priority Hushline alert and repeat it until you open or dismiss the alert, or the original notification is opened or swiped."
             ActionType.AUTO_REPLY -> "Send your reply through the source app's own direct-reply action (RemoteInput). No SMS permission is used and the original notification stays in your shade. If a notification has no direct-reply action, nothing is sent and the log says so. Test it on a trusted contact first."
+            ActionType.LIVE_SUMMARY -> "Collect matching notifications into one silent, live grouped card that shows how many arrived, when, and which types. Tap the card to open the filtered list in Hushline, where you can read each item or Clear the summary. Narrow it down with any type, importance, app, keyword, schedule, or context conditions above."
             ActionType.EXTRACT_OTP -> "Leave the original alone and post a silent Hushline card with the verification code. Tap the card to copy the code. Codes are never written to the log."
         }
         val showMinutes = needsMinutes(type)
@@ -450,9 +455,10 @@ class RuleEditorActivity : BaseActivity() {
         }
         soundWrap.visibility = if (type == ActionType.ALERT || type == ActionType.REMIND) View.VISIBLE else View.GONE
         tilReply.visibility = if (type == ActionType.AUTO_REPLY) View.VISIBLE else View.GONE
+        cbSummaryKeep.visibility = if (type == ActionType.LIVE_SUMMARY) View.VISIBLE else View.GONE
         cbRedactTitle.visibility = if (type == ActionType.REDACT) View.VISIBLE else View.GONE
         cbMirror.visibility = if (type == ActionType.COOLDOWN) View.VISIBLE else View.GONE
-        cbUrgent.visibility = if (ActionType.isSuppress(type)) View.VISIBLE else View.GONE
+        cbUrgent.visibility = if (ActionType.isSuppress(type) || (type == ActionType.LIVE_SUMMARY && !cbSummaryKeep.isChecked)) View.VISIBLE else View.GONE
         updateCustomSoundUi()
     }
 
@@ -697,6 +703,7 @@ class RuleEditorActivity : BaseActivity() {
             urgentBreakthrough = ActionType.isSuppress(type) && cbUrgent.isChecked,
             alertSound = sound,
             replyText = if (type == ActionType.AUTO_REPLY) reply else "",
+            summaryKeepOriginals = type == ActionType.LIVE_SUMMARY && cbSummaryKeep.isChecked,
         )
         val base = original
         val saved = Rule(

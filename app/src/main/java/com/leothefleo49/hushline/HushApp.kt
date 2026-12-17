@@ -12,9 +12,13 @@ import com.leothefleo49.hushline.core.PersonalRanker
 import com.leothefleo49.hushline.core.Rule
 import com.leothefleo49.hushline.core.RuleEngine
 import com.leothefleo49.hushline.core.TinyNet
+import com.leothefleo49.hushline.data.DataSafety
 import com.leothefleo49.hushline.data.HushDatabase
 import com.leothefleo49.hushline.service.AlarmScheduler
+import com.leothefleo49.hushline.service.LiveSummaryManager
 import com.leothefleo49.hushline.service.NotificationChannels
+import com.leothefleo49.hushline.service.UpdateManager
+import com.leothefleo49.hushline.service.UpdateScheduler
 import org.json.JSONObject
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
@@ -42,6 +46,10 @@ class HushApp : Application() {
         super.onCreate()
         instance = this
         prefs = Prefs(getSharedPreferences("hushline", Context.MODE_PRIVATE))
+        // One-time policy upgrade: v1.2.0 keeps logs forever by default (old default was 90-day auto-purge).
+        runCatching { prefs.applyDataSafetyPolicy() }
+        // Before SQLiteOpenHelper can run any onUpgrade migration, keep a raw copy of the old DB files.
+        runCatching { DataSafety.backupBeforeMigrationIfNeeded(this, HushDatabase.DB_VERSION) }
         db = HushDatabase(this)
         habits = HabitStore { pkg, hour, shown, engaged, ignored ->
             io.execute { runCatching { db.upsertHabitRow(pkg, hour, shown, engaged, ignored) } }
@@ -54,10 +62,16 @@ class HushApp : Application() {
         appInfo = com.leothefleo49.hushline.core.AppInfoCache(this)
         ruleStore = RuleStore(db)
         runCatching { NotificationChannels.ensure(this) }
+        runCatching { UpdateManager.reconcileAfterUpdate(this) }
+        runCatching { UpdateScheduler.sync(this) }
         io.execute {
+            runCatching { DataSafety.autoBackupIfDue(this@HushApp) }
             runCatching { runRetentionIfDue() }
-            runCatching { AlarmScheduler.rescheduleAll(this) }
+            runCatching { AlarmScheduler.rescheduleAll(this@HushApp) }
+            runCatching { LiveSummaryManager.refreshAll(this@HushApp) }
         }
+        // Throttled GitHub release check on app open (JobScheduler also checks every ~15 minutes).
+        runCatching { UpdateManager.checkInBackground(this, manual = false) }
     }
 
     fun runRetentionIfDue() {
@@ -67,7 +81,12 @@ class HushApp : Application() {
         prefs.lastPurgeAt = now
         val days = prefs.retentionDays
         if (days > 0) {
-            db.purgeOlderThan(now - TimeUnit.DAYS.toMillis(days.toLong()))
+            val cutoff = now - TimeUnit.DAYS.toMillis(days.toLong())
+            // Even an explicit retention choice takes a raw safety snapshot before removing anything.
+            if (db.hasPurgeableOlderThan(cutoff)) {
+                DataSafety.createSnapshot(this, "pre-retention")
+                db.purgeOlderThan(cutoff)
+            }
         }
     }
 
@@ -94,13 +113,62 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("personalization_enabled", true)
         set(value) = sp.edit().putBoolean("personalization_enabled", value).apply()
 
+    /** Default is 0 = keep forever. Older builds defaulted to 90-day auto-purge. */
     var retentionDays: Int
-        get() = sp.getInt("retention_days", 90)
+        get() = sp.getInt("retention_days", 0)
         set(value) = sp.edit().putInt("retention_days", value).apply()
 
     var lastPurgeAt: Long
         get() = sp.getLong("last_purge_at", 0L)
         set(value) = sp.edit().putLong("last_purge_at", value).apply()
+
+    /** One-time v1.2.0 policy: logs are kept forever unless the user later explicitly opts into a retention window. */
+    fun applyDataSafetyPolicy() {
+        if (!sp.getBoolean("data_policy_v12", false)) {
+            sp.edit().putInt("retention_days", 0).putBoolean("data_policy_v12", true).apply()
+        }
+    }
+
+    var lastAutoBackupDay: String
+        get() = sp.getString("last_auto_backup_day", "") ?: ""
+        set(value) = sp.edit().putString("last_auto_backup_day", value).apply()
+
+    var lastAutoBackupAt: Long
+        get() = sp.getLong("last_auto_backup_at", 0L)
+        set(value) = sp.edit().putLong("last_auto_backup_at", value).apply()
+
+    // --- GitHub updater ---
+    var autoUpdateEnabled: Boolean
+        get() = sp.getBoolean("auto_update_enabled", true)
+        set(value) = sp.edit().putBoolean("auto_update_enabled", value).apply()
+
+    var lastUpdateCheckAt: Long
+        get() = sp.getLong("last_update_check_at", 0L)
+        set(value) = sp.edit().putLong("last_update_check_at", value).apply()
+
+    var lastUpdateStatus: String
+        get() = sp.getString("last_update_status", "") ?: ""
+        set(value) = sp.edit().putString("last_update_status", value).apply()
+
+    var lastUpdateError: String
+        get() = sp.getString("last_update_error", "") ?: ""
+        set(value) = sp.edit().putString("last_update_error", value).apply()
+
+    var pendingUpdatePath: String
+        get() = sp.getString("pending_update_path", "") ?: ""
+        set(value) = sp.edit().putString("pending_update_path", value).apply()
+
+    var pendingUpdateVersion: String
+        get() = sp.getString("pending_update_version", "") ?: ""
+        set(value) = sp.edit().putString("pending_update_version", value).apply()
+
+    var pendingUpdateTag: String
+        get() = sp.getString("pending_update_tag", "") ?: ""
+        set(value) = sp.edit().putString("pending_update_tag", value).apply()
+
+    var pendingUpdateVersionCode: Int
+        get() = sp.getInt("pending_update_version_code", 0)
+        set(value) = sp.edit().putInt("pending_update_version_code", value).apply()
 
     var lastExportAt: Long
         get() = sp.getLong("last_export_at", 0L)

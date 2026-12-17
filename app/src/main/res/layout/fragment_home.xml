@@ -473,7 +473,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="22dp"
             android:gravity="center"
-            android:text="No internet permission · No ads · No trackers"
+            android:text="No ads · No trackers · Network only for GitHub update checks"
             android:textAppearance="@style/TextAppearance.Hushline.Secondary" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

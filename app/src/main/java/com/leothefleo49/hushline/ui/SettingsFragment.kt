@@ -24,13 +24,18 @@ import com.leothefleo49.hushline.core.AutopilotLevels
 import com.leothefleo49.hushline.core.EventExporter
 import com.leothefleo49.hushline.core.Format
 import com.leothefleo49.hushline.core.PersonalRanker
+import com.leothefleo49.hushline.data.DataSafety
 import com.leothefleo49.hushline.service.AlarmScheduler
 import com.leothefleo49.hushline.service.HushNotificationListener
+import com.leothefleo49.hushline.service.UpdateManager
+import com.leothefleo49.hushline.service.UpdateScheduler
 
 class SettingsFragment : Fragment(R.layout.fragment_settings), Refreshable {
 
-    private val retentionValues = listOf(7, 30, 90, 365, 0)
-    private val retentionLabels = listOf("7 days", "30 days", "90 days", "1 year", "Forever (until I delete)")
+    private val retentionValues = listOf(0, 7, 30, 90, 365)
+    private val retentionLabels = listOf("Forever (recommended — never auto-delete)", "7 days", "30 days", "90 days", "1 year")
+    private var updateInProgress = false
+    private var suppressRetentionCallback = false
 
     private val ruleExportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
         if (uri == null) return@registerForActivityResult
@@ -162,17 +167,41 @@ class SettingsFragment : Fragment(R.layout.fragment_settings), Refreshable {
         }
 
         val retention = view.findViewById<Spinner>(R.id.spinner_retention)
-        val selected = retentionValues.indexOf(app.prefs.retentionDays).takeIf { it >= 0 } ?: 2
+        val selected = retentionValues.indexOf(app.prefs.retentionDays).takeIf { it >= 0 } ?: 0
         SpinnerUtil.setup(retention, retentionLabels, selected) { pos ->
-            val days = retentionValues.getOrElse(pos) { 90 }
-            if (app.prefs.retentionDays != days) {
+            if (suppressRetentionCallback) return@setup
+            val days = retentionValues.getOrElse(pos) { 0 }
+            if (app.prefs.retentionDays == days) return@setup
+            fun applyRetention() {
                 app.prefs.retentionDays = days
                 app.prefs.lastPurgeAt = 0L
                 app.io.execute {
-                    runCatching { app.runRetentionIfDue() }
+                    runCatching {
+                        if (days > 0) runCatching { DataSafety.createSnapshot(app, "pre-retention-choice") }
+                        app.runRetentionIfDue()
+                    }
                     com.leothefleo49.hushline.ChangeBus.notifyChanged()
                 }
                 refreshDataStats()
+            }
+            if (days > 0) {
+                MaterialAlertDialogBuilder(ctx)
+                    .setTitle("Auto-delete active logs after $days days?")
+                    .setMessage("Forever is the default. If you choose $days days, Hushline removes older entries from the active log after saving a raw local safety snapshot first. Safety snapshots are never deleted automatically. Export to a file too if you want an off-device archive.")
+                    .setNegativeButton("Keep forever") { _, _ ->
+                        suppressRetentionCallback = true
+                        retention.setSelection(retentionValues.indexOf(app.prefs.retentionDays).coerceAtLeast(0), false)
+                        retention.post { suppressRetentionCallback = false }
+                    }
+                    .setPositiveButton("Use $days days") { _, _ -> applyRetention() }
+                    .setOnCancelListener {
+                        suppressRetentionCallback = true
+                        retention.setSelection(retentionValues.indexOf(app.prefs.retentionDays).coerceAtLeast(0), false)
+                        retention.post { suppressRetentionCallback = false }
+                    }
+                    .show()
+            } else {
+                applyRetention()
             }
         }
 
@@ -192,11 +221,12 @@ class SettingsFragment : Fragment(R.layout.fragment_settings), Refreshable {
         }
         view.findViewById<View>(R.id.btn_clear_log).setOnClickListener {
             MaterialAlertDialogBuilder(ctx)
-                .setTitle("Delete all logged notifications?")
-                .setMessage("This permanently removes the local notification log, pending digests, reminders, cooldown timers, and habit statistics. Rules and learned weights are kept. This cannot be undone.")
+                .setTitle("Clear the active notification log?")
+                .setMessage("A raw safety snapshot of the database is saved in local backups first, and all safety snapshots are kept. The active log, pending digests, reminders, cooldown timers, and habit statistics are then cleared. Rules and learned weights are kept.")
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Delete everything") { _, _ ->
+                .setPositiveButton("Back up & clear") { _, _ ->
                     app.io.execute {
+                        val snap = runCatching { DataSafety.createSnapshot(app, "pre-clear") }.getOrNull()
                         runCatching {
                             app.db.deleteAllEvents()
                             app.db.deleteAllHabits()
@@ -206,7 +236,8 @@ class SettingsFragment : Fragment(R.layout.fragment_settings), Refreshable {
                             (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancelAll()
                         }
                         app.mainHandler.post {
-                            Toast.makeText(ctx, "Notification history deleted", Toast.LENGTH_SHORT).show()
+                            val msg = if (snap != null) "Active history cleared; safety backup saved" else "Active history cleared"
+                            Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
                             refresh()
                         }
                         com.leothefleo49.hushline.ChangeBus.notifyChanged()
@@ -214,8 +245,80 @@ class SettingsFragment : Fragment(R.layout.fragment_settings), Refreshable {
                 }
                 .show()
         }
+        view.findViewById<View>(R.id.btn_backup_now).setOnClickListener {
+            app.io.execute {
+                val snap = runCatching { DataSafety.createSnapshot(app, "manual") }.getOrNull()
+                app.mainHandler.post {
+                    val uiCtx = context ?: return@post
+                    if (snap != null) Toast.makeText(uiCtx, "Local safety snapshot saved", Toast.LENGTH_SHORT).show()
+                    else Toast.makeText(uiCtx, "Could not create a safety snapshot", Toast.LENGTH_LONG).show()
+                    refreshDataStats()
+                }
+            }
+        }
+
+        val swUpdate = view.findViewById<MaterialSwitch>(R.id.switch_auto_update)
+        swUpdate.isChecked = app.prefs.autoUpdateEnabled
+        swUpdate.setOnCheckedChangeListener { _, checked ->
+            if (app.prefs.autoUpdateEnabled == checked) return@setOnCheckedChangeListener
+            app.prefs.autoUpdateEnabled = checked
+            UpdateScheduler.sync(ctx)
+            if (checked) {
+                updateInProgress = true
+                refreshUpdatesUi()
+                UpdateManager.checkInBackground(app, manual = false) {
+                    updateInProgress = false
+                    refreshUpdatesUi()
+                }
+            } else {
+                refreshUpdatesUi()
+            }
+        }
+        view.findViewById<View>(R.id.btn_update_check).setOnClickListener {
+            if (updateInProgress) return@setOnClickListener
+            updateInProgress = true
+            refreshUpdatesUi()
+            UpdateManager.checkInBackground(app, manual = true) {
+                updateInProgress = false
+                refreshUpdatesUi()
+                refreshDataStats()
+            }
+        }
+        view.findViewById<View>(R.id.btn_update_install).setOnClickListener {
+            UpdateManager.installDownloaded(ctx)
+        }
 
         view.findViewById<TextView>(R.id.tv_about_version).text = "Hushline ${BuildConfig.VERSION_NAME}"
+    }
+
+    private fun refreshUpdatesUi() {
+        val v = view ?: return
+        val ctx = context ?: return
+        val app = HushApp.get(ctx)
+        val sw = v.findViewById<MaterialSwitch>(R.id.switch_auto_update)
+        if (sw.isChecked != app.prefs.autoUpdateEnabled) sw.isChecked = app.prefs.autoUpdateEnabled
+        val status = v.findViewById<TextView>(R.id.tv_update_status)
+        val check = v.findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_update_check)
+        val install = v.findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_update_install)
+        if (updateInProgress) {
+            status.text = "Checking GitHub Releases for a newer Hushline build…"
+            check.isEnabled = false
+            check.text = "Checking GitHub…"
+        } else {
+            val summary = UpdateManager.currentSummary(app)
+            val whenText = if (app.prefs.lastUpdateCheckAt > 0) " · checked ${Format.relative(app.prefs.lastUpdateCheckAt)}" else " · not checked yet"
+            status.text = summary.message + whenText
+            check.isEnabled = true
+            check.text = "Check GitHub for updates"
+        }
+        val pending = UpdateManager.pendingApk(ctx)
+        if (pending != null) {
+            install.visibility = View.VISIBLE
+            val ver = app.prefs.pendingUpdateVersion
+            install.text = if (ver.isBlank()) "Install update" else "Install update $ver"
+        } else {
+            install.visibility = View.GONE
+        }
     }
 
     private fun editVipList() {
@@ -309,6 +412,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings), Refreshable {
             "VIPs: " + vipTerms.joinToString(", ").take(160) + if (!app.prefs.vipEnabled) " · currently frozen" else " · always break through"
         }
         updateIntelligenceText()
+        refreshUpdatesUi()
         refreshDataStats()
     }
 
@@ -336,14 +440,22 @@ class SettingsFragment : Fragment(R.layout.fragment_settings), Refreshable {
             val count = runCatching { app.db.countEvents() }.getOrDefault(0L)
             val size = runCatching { app.db.readableDatabase.path?.let { java.io.File(it).length() } ?: 0L }.getOrDefault(0L)
             val last = app.prefs.lastExportAt
+            val backups = runCatching { DataSafety.listSnapshots(app) }.getOrDefault(emptyList())
+            val backupBytes = runCatching { DataSafety.totalBackupBytes(app) }.getOrDefault(0L)
+            val latestBackupAt = backups.firstOrNull()?.lastModified() ?: 0L
+            val preMigrationCount = backups.count { it.name.startsWith("pre-migration-") }
             app.mainHandler.post {
                 val vv = view ?: return@post
                 if (!isAdded) return@post
                 val days = app.prefs.retentionDays
-                val retentionText = if (days <= 0) "kept until you delete them" else "auto-purged after $days days"
+                val retentionText = if (days <= 0) "kept forever" else "older than $days days auto-purged after a safety snapshot"
                 val exportText = if (last > 0) " · last export ${Format.relative(last)}" else " · never exported yet"
                 vv.findViewById<TextView>(R.id.tv_data_stats).text =
                     "$count logged notification event${if (count == 1L) "" else "s"} · ${Format.bytes(size)} on disk · $retentionText$exportText"
+                val latest = if (latestBackupAt > 0) " · latest ${Format.relative(latestBackupAt)}" else ""
+                val pre = if (preMigrationCount > 0) " · $preMigrationCount pre-update snapshot${if (preMigrationCount == 1) "" else "s"}" else ""
+                vv.findViewById<TextView>(R.id.tv_backup_stats).text =
+                    "Safety backups: ${backups.size} local snapshot${if (backups.size == 1) "" else "s"} · ${Format.bytes(backupBytes)}$latest$pre. Raw DB copies are saved before any migration and automatically once a day; none are auto-deleted."
             }
         }
     }

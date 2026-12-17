@@ -129,6 +129,24 @@ object RuleTemplates {
             ),
         ),
         RuleTemplate(
+            title = "Live summary group for promos, news & social",
+            description = "Moves matching notifications into one silent, live grouped card showing how many and which types arrived. Tap the card to open them in Hushline. Great with a type/promo filter or your own custom conditions.",
+            rule = Rule(
+                name = "Live summary: promos, news & social",
+                conditions = ConditionSet(types = setOf(NotificationType.PROMO, NotificationType.NEWS, NotificationType.SOCIAL)),
+                action = RuleAction(type = ActionType.LIVE_SUMMARY, summaryKeepOriginals = false, urgentBreakthrough = true),
+            ),
+        ),
+        RuleTemplate(
+            title = "Important-only live overview",
+            description = "Leaves originals in your shade and keeps a live overview notification with counts and type breakdown for important notifications (neural importance ≥ 65%). Tap it to open the filtered list in Hushline, then Clear when done.",
+            rule = Rule(
+                name = "Important-only live overview",
+                conditions = ConditionSet(minImportance = 0.65f),
+                action = RuleAction(type = ActionType.LIVE_SUMMARY, summaryKeepOriginals = true),
+            ),
+        ),
+        RuleTemplate(
             title = "Quiet on work Wi-Fi",
             description = "When connected to your work Wi-Fi, mute social, news, and promo notifications into silent copies. Change the Wi-Fi name from “Work” to your actual network name in the rule editor; location permission is needed to read the SSID.",
             rule = Rule(

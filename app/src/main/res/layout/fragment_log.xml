@@ -91,6 +91,58 @@
             app:tint="@color/text_secondary" />
     </LinearLayout>
 
+    <LinearLayout
+        android:id="@+id/summary_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="16dp"
+        android:background="@drawable/bg_banner_primary"
+        android:orientation="vertical"
+        android:padding="12dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tv_summary_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Live summary"
+            android:textAppearance="@style/TextAppearance.Hushline.CardTitle"
+            android:textColor="@color/brand_on_primary_container" />
+
+        <TextView
+            android:id="@+id/tv_summary_sub"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="0 active items"
+            android:textAppearance="@style/TextAppearance.Hushline.Secondary"
+            android:textColor="@color/brand_on_primary_container" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_summary_clear"
+                style="@style/Widget.Hushline.Button.Tonal"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:text="Clear summary" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_summary_exit"
+                style="@style/Widget.Hushline.Button.Text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Exit summary view" />
+        </LinearLayout>
+    </LinearLayout>
+
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

@@ -320,6 +320,92 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        <!-- UPDATES -->
+        <com.google.android.material.card.MaterialCardView
+            style="@style/Widget.Hushline.Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="App updates"
+                    android:textAppearance="@style/TextAppearance.Hushline.CardTitle" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Automatic updates from GitHub"
+                            android:textAppearance="@style/TextAppearance.Hushline.Body"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Checks every ~15 minutes, downloads and verifies new builds automatically."
+                            android:textAppearance="@style/TextAppearance.Hushline.Secondary" />
+                    </LinearLayout>
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/switch_auto_update"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="Toggle automatic updates" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tv_update_status"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Checking update status…"
+                    android:textAppearance="@style/TextAppearance.Hushline.Body" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_update_check"
+                    style="@style/Widget.Hushline.Button.Outlined"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Check GitHub for updates" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_update_install"
+                    style="@style/Widget.Hushline.Button.Tonal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Install update"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="New builds come only from github.com/leothefleo49/Hushline and must match GitHub's SHA-256 digest and Hushline's signing key. Android still asks you to confirm installation; your rules, logs, backups, and settings are preserved. The only network use is checking GitHub Releases and downloading a verified update."
+                    android:textAppearance="@style/TextAppearance.Hushline.Secondary" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
         <!-- DATA -->
         <com.google.android.material.card.MaterialCardView
             style="@style/Widget.Hushline.Card"
@@ -366,8 +452,24 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="Hushline logs every notification it sees in an on-device SQLite database. Pending digests, active snoozes, and active reminders are never purged."
+                    android:text="Logs are kept forever by default. If you choose a limited window, a raw safety snapshot is saved before each purge. Pending digests, active snoozes, active reminders, and active live-summary items are never purged."
                     android:textAppearance="@style/TextAppearance.Hushline.Secondary" />
+
+                <TextView
+                    android:id="@+id/tv_backup_stats"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Safety backups: checking…"
+                    android:textAppearance="@style/TextAppearance.Hushline.Secondary" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_backup_now"
+                    style="@style/Widget.Hushline.Button.Outlined"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Back up local data now" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_export_events"
@@ -408,7 +510,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:gravity="start|center_vertical"
-                    android:text="Delete all logged notifications"
+                    android:text="Clear active log (safety backup kept)"
                     android:textColor="@color/status_bad" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -437,7 +539,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:lineSpacingExtra="2dp"
-                    android:text="Private by construction: Hushline does not request the INTERNET permission. No ads, no trackers, no cloud calls, no account. Logs and rules live in app-private storage and leave only when you export them.\n\nPlatform reality: Android delivers notification callbacks after an app posts. Hushline cancels inside that callback and records exactly when the cancel was issued, whether removal was confirmed, and whether the source had requested sound, vibration, or a popup. That timing verdict is an estimate — speaker output itself cannot be observed by any third-party app."
+                    android:text="Local-first by construction: no ads, no trackers, no account, and no telemetry. The only network use is the GitHub updater above, which sends no notification, log, rule, or personal data. Logs and rules live in app-private storage and leave only when you export them. Logs are kept forever by default, migrations are additive-only, and a raw local snapshot is saved before any schema upgrade and once per day.\n\nPlatform reality: Android delivers notification callbacks after an app posts. Hushline cancels inside that callback and records exactly when the cancel was issued, whether removal was confirmed, and whether the source had requested sound, vibration, or a popup. That timing verdict is an estimate — speaker output itself cannot be observed by any third-party app."
                     android:textAppearance="@style/TextAppearance.Hushline.Secondary" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
